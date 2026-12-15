@@ -19,6 +19,17 @@ _ACTION_ENTITY = {
     "company_profile.created": "company_profile",
     "company_profile.updated": "company_profile",
     "company_profile.deleted": "company_profile",
+    "product_category.created": "product_category",
+    "product_category.updated": "product_category",
+    "product_category.deleted": "product_category",
+    "unit_of_measure.created": "unit_of_measure",
+    "unit_of_measure.updated": "unit_of_measure",
+    "unit_of_measure.deleted": "unit_of_measure",
+    "product.created": "product",
+    "product.updated": "product",
+    "product.deleted": "product",
+    "inventory.stock_in": "inventory_transaction",
+    "inventory.stock_out": "inventory_transaction",
 }
 _ACTION_METADATA_KEYS = {
     "user.created": {"source"},
@@ -31,6 +42,17 @@ _ACTION_METADATA_KEYS = {
     "company_profile.created": {"changed_fields"},
     "company_profile.updated": {"changed_fields"},
     "company_profile.deleted": set(),
+    "product_category.created": {"changed_fields"},
+    "product_category.updated": {"changed_fields"},
+    "product_category.deleted": set(),
+    "unit_of_measure.created": {"changed_fields"},
+    "unit_of_measure.updated": {"changed_fields"},
+    "unit_of_measure.deleted": set(),
+    "product.created": {"changed_fields"},
+    "product.updated": {"changed_fields"},
+    "product.deleted": set(),
+    "inventory.stock_in": set(),
+    "inventory.stock_out": set(),
 }
 _SAFE_METADATA_VALUES = {
     "source": {"administrator_api", "interactive_bootstrap"},
@@ -43,6 +65,17 @@ _SAFE_METADATA_VALUES = {
         "users:read:self",
         "company_profile:manage",
         "audit_logs:read",
+        "product_categories:create",
+        "product_categories:update",
+        "product_categories:delete",
+        "units:create",
+        "units:update",
+        "units:delete",
+        "products:create",
+        "products:update",
+        "products:delete",
+        "inventory:stock_in",
+        "inventory:stock_out",
     },
 }
 _COMPANY_FIELDS = {
@@ -54,6 +87,18 @@ _COMPANY_FIELDS = {
     "phone",
     "website",
     "business_address",
+}
+_CATALOG_FIELDS = {
+    "name",
+    "description",
+    "is_active",
+    "code",
+    "symbol",
+    "sku",
+    "category_id",
+    "unit_id",
+    "product_type",
+    "tracks_inventory",
 }
 
 
@@ -67,7 +112,8 @@ def _validated_metadata(action: str, metadata: Mapping[str, Any] | None) -> dict
             if not isinstance(value, Iterable) or isinstance(value, (str, bytes)):
                 raise ValueError("Audit metadata contains an invalid field list.")
             fields = list(value)
-            if any(not isinstance(field, str) or field not in _COMPANY_FIELDS for field in fields):
+            allowed_fields = _COMPANY_FIELDS | _CATALOG_FIELDS
+            if any(not isinstance(field, str) or field not in allowed_fields for field in fields):
                 raise ValueError("Audit metadata contains an invalid field list.")
             values[key] = sorted(set(fields))
         elif value not in _SAFE_METADATA_VALUES.get(key, set()):
