@@ -30,6 +30,9 @@ _ACTION_ENTITY = {
     "product.deleted": "product",
     "inventory.stock_in": "inventory_transaction",
     "inventory.stock_out": "inventory_transaction",
+    "supplier.created": "supplier",
+    "supplier.updated": "supplier",
+    "supplier.deactivated": "supplier",
 }
 _ACTION_METADATA_KEYS = {
     "user.created": {"source"},
@@ -53,6 +56,9 @@ _ACTION_METADATA_KEYS = {
     "product.deleted": set(),
     "inventory.stock_in": set(),
     "inventory.stock_out": set(),
+    "supplier.created": {"changed_fields"},
+    "supplier.updated": {"changed_fields"},
+    "supplier.deactivated": {"changed_fields"},
 }
 _SAFE_METADATA_VALUES = {
     "source": {"administrator_api", "interactive_bootstrap"},
@@ -100,6 +106,17 @@ _CATALOG_FIELDS = {
     "product_type",
     "tracks_inventory",
 }
+_SUPPLIER_FIELDS = {
+    "name",
+    "contact_person",
+    "email",
+    "phone",
+    "address",
+    "tax_id",
+    "registration_number",
+    "notes",
+    "is_active",
+}
 
 
 def _validated_metadata(action: str, metadata: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -112,7 +129,7 @@ def _validated_metadata(action: str, metadata: Mapping[str, Any] | None) -> dict
             if not isinstance(value, Iterable) or isinstance(value, (str, bytes)):
                 raise ValueError("Audit metadata contains an invalid field list.")
             fields = list(value)
-            allowed_fields = _COMPANY_FIELDS | _CATALOG_FIELDS
+            allowed_fields = _COMPANY_FIELDS | _CATALOG_FIELDS | _SUPPLIER_FIELDS
             if any(not isinstance(field, str) or field not in allowed_fields for field in fields):
                 raise ValueError("Audit metadata contains an invalid field list.")
             values[key] = sorted(set(fields))
