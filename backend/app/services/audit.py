@@ -16,6 +16,9 @@ _ACTION_ENTITY = {
     "auth.logout": "user",
     "role.permission_assigned": "role",
     "role.permission_revoked": "role",
+    "role.created": "role",
+    "role.updated": "role",
+    "user.role_removed": "user",
     "company_profile.created": "company_profile",
     "company_profile.updated": "company_profile",
     "company_profile.deleted": "company_profile",
@@ -42,6 +45,12 @@ _ACTION_ENTITY = {
     "quotation.converted": "quotation",
     "sales_order.created": "sales_order",
     "sales_order.status_changed": "sales_order",
+    "sales_order.fulfilled": "sales_order",
+    "sales_order.cancelled": "sales_order",
+    "invoice.created": "invoice",
+    "invoice.issued": "invoice",
+    "invoice.cancelled": "invoice",
+    "payment.recorded": "payment",
     "purchase_order.created": "purchase_order",
     "purchase_order.updated": "purchase_order",
     "purchase_order.status_changed": "purchase_order",
@@ -49,12 +58,15 @@ _ACTION_ENTITY = {
 }
 _ACTION_METADATA_KEYS = {
     "user.created": {"source"},
-    "user.role_assigned": {"role", "source"},
+    "user.role_assigned": {"role", "source", "changed_fields"},
     "auth.login": {"method"},
     "auth.login_failed": {"reason"},
     "auth.logout": {"mechanism"},
     "role.permission_assigned": {"permission"},
     "role.permission_revoked": {"permission"},
+    "role.created": {"changed_fields"},
+    "role.updated": {"changed_fields"},
+    "user.role_removed": {"changed_fields"},
     "company_profile.created": {"changed_fields"},
     "company_profile.updated": {"changed_fields"},
     "company_profile.deleted": set(),
@@ -81,6 +93,12 @@ _ACTION_METADATA_KEYS = {
     "quotation.converted": {"changed_fields"},
     "sales_order.created": {"changed_fields"},
     "sales_order.status_changed": {"changed_fields"},
+    "sales_order.fulfilled": {"changed_fields"},
+    "sales_order.cancelled": {"changed_fields"},
+    "invoice.created": {"changed_fields"},
+    "invoice.issued": {"changed_fields"},
+    "invoice.cancelled": {"changed_fields"},
+    "payment.recorded": set(),
     "purchase_order.created": {"changed_fields"},
     "purchase_order.updated": {"changed_fields"},
     "purchase_order.status_changed": {"changed_fields"},
@@ -120,12 +138,21 @@ _SAFE_METADATA_VALUES = {
         "quotations:convert",
         "sales_orders:create",
         "sales_orders:change_status",
+        "sales_orders:fulfil",
+        "sales_orders:cancel",
         "purchase_orders:create",
         "purchase_orders:update",
         "purchase_orders:submit",
         "purchase_orders:approve",
         "purchase_orders:cancel",
         "goods_receipts:create",
+        "invoices:read",
+        "invoices:create",
+        "invoices:issue",
+        "invoices:cancel",
+        "payments:read",
+        "payments:create",
+        "rbac:manage",
     },
 }
 _COMPANY_FIELDS = {
@@ -182,6 +209,7 @@ _SALES_FIELDS = {
     "quotation_id",
     "sales_order_id",
     "line_items",
+    "inventory",
 }
 _PURCHASING_FIELDS = {
     "supplier_id",
@@ -194,6 +222,14 @@ _PURCHASING_FIELDS = {
     "received_at",
     "reference",
     "receipt_lines",
+}
+_RBAC_FIELDS = {"name", "description", "roles"}
+_FINANCIAL_FIELDS = {
+    "invoice_date",
+    "due_date",
+    "lines",
+    "status",
+    "sales_order_id",
 }
 
 
@@ -214,6 +250,8 @@ def _validated_metadata(action: str, metadata: Mapping[str, Any] | None) -> dict
                 | _CUSTOMER_FIELDS
                 | _SALES_FIELDS
                 | _PURCHASING_FIELDS
+                | _RBAC_FIELDS
+                | _FINANCIAL_FIELDS
             )
             if any(not isinstance(field, str) or field not in allowed_fields for field in fields):
                 raise ValueError("Audit metadata contains an invalid field list.")

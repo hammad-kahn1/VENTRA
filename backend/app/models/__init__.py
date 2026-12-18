@@ -21,6 +21,12 @@ from app.models.purchasing import (
     PurchaseOrder,
     PurchaseOrderLine,
 )
+from app.models.invoicing import (
+    CustomerInvoice,
+    CustomerInvoiceLine,
+    CustomerPayment,
+    InvoiceDocumentCounter,
+)
 
 __all__ = [
     "CompanyProfile",
@@ -42,6 +48,10 @@ __all__ = [
     "PurchaseOrderLine",
     "GoodsReceipt",
     "GoodsReceiptLine",
+    "CustomerInvoice",
+    "CustomerInvoiceLine",
+    "CustomerPayment",
+    "InvoiceDocumentCounter",
     "Permission",
     "RevokedToken",
     "Role",

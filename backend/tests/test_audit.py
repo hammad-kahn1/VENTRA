@@ -231,7 +231,12 @@ def test_role_permission_change_is_audited(audit_client) -> None:
 
 @pytest.mark.parametrize(
     "permission_code",
-    ["suppliers:create", "suppliers:update", "suppliers:deactivate"],
+    [
+        "suppliers:create", "suppliers:update", "suppliers:deactivate",
+        "sales_orders:fulfil", "sales_orders:cancel",
+        "invoices:read", "invoices:create", "invoices:issue", "invoices:cancel",
+        "payments:read", "payments:create",
+    ],
 )
 @pytest.mark.parametrize("granted", [True, False])
 def test_supplier_role_permission_changes_are_audited(

@@ -21,7 +21,7 @@ from app.models.audit_log import AuditLog
 from app.models.catalog import Product, UnitOfMeasure
 from app.models.customer import Customer
 from app.models.identity import Permission, Role, RolePermission, User, UserRole
-from app.models.inventory import InventoryBalance
+from app.models.inventory import InventoryBalance, InventoryTransaction
 from app.models.sales import (
     Quotation,
     SalesDocumentCounter,
@@ -57,6 +57,9 @@ def sales_client(monkeypatch: pytest.MonkeyPatch):
         "quotations:convert",
         "sales_orders:create",
         "sales_orders:change_status",
+        "sales_orders:fulfil",
+        "sales_orders:cancel",
+        "products:update",
     ]
     with factory() as session, session.begin():
         admin_role = Role(name="admin", description="sales administrator")
@@ -155,7 +158,7 @@ def quotation_payload(customer_id: UUID | str, product_id: UUID | str, **overrid
     return payload
 
 
-def test_quotation_conversion_order_status_and_audit_without_inventory_deduction(sales_client) -> None:
+def test_quotation_conversion_and_fulfilment_inventory_audit(sales_client) -> None:
     client, factory, admin_password, user_password, customer_id, _, product_id, _ = sales_client
     admin_headers = {
         "Authorization": f"Bearer {token(client, 'sales-admin@example.com', admin_password)}"
@@ -225,6 +228,8 @@ def test_quotation_conversion_order_status_and_audit_without_inventory_deduction
     assert order["total_amount"] == "17.00"
     assert len(order["lines"]) == 1
     assert client.post(f"/api/v1/quotations/{quote_id}/convert", headers=admin_headers).status_code == 409
+    with factory() as session:
+        assert session.get(InventoryBalance, product_id).quantity == Decimal("17.000")
     assert client.get(f"/api/v1/sales-orders/{order_id}", headers=user_headers).status_code == 200
     assert client.get("/api/v1/sales-orders", headers=user_headers).status_code == 200
 
@@ -239,15 +244,40 @@ def test_quotation_conversion_order_status_and_audit_without_inventory_deduction
         json={"status": "completed"},
     )
     assert completed.status_code == 200
-    assert client.patch(
+    assert completed.json()["status"] == "completed"
+    duplicate_fulfil = client.post(
+        f"/api/v1/sales-orders/{order_id}/fulfil", headers=admin_headers
+    )
+    assert duplicate_fulfil.status_code == 409
+    with factory() as session:
+        assert session.get(InventoryBalance, product_id).quantity == Decimal("13.000")
+        movements = session.scalars(
+            select(InventoryTransaction).where(InventoryTransaction.sales_order_id == UUID(order_id))
+        ).all()
+        assert len(movements) == 1
+        assert movements[0].transaction_type == "stock_out"
+        assert movements[0].quantity == Decimal("4.000")
+
+    cancelled = client.patch(
         f"/api/v1/sales-orders/{order_id}/status",
         headers=admin_headers,
         json={"status": "cancelled"},
-    ).status_code == 409
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    duplicate_cancel = client.post(
+        f"/api/v1/sales-orders/{order_id}/cancel", headers=admin_headers
+    )
+    assert duplicate_cancel.status_code == 409
 
     with factory() as session:
         balance = session.get(InventoryBalance, product_id)
         assert balance.quantity == Decimal("17.000")
+        movements = session.scalars(
+            select(InventoryTransaction).where(InventoryTransaction.sales_order_id == UUID(order_id))
+        ).all()
+        assert {movement.transaction_type for movement in movements} == {"stock_out", "stock_in"}
+        assert len(movements) == 2
         assert session.scalar(select(func.count()).select_from(SalesOrder)) == 1
         assert session.scalar(select(func.count()).select_from(SalesOrderLine)) == 1
         audit_events = session.scalars(
@@ -260,6 +290,10 @@ def test_quotation_conversion_order_status_and_audit_without_inventory_deduction
                         "quotation.converted",
                         "sales_order.created",
                         "sales_order.status_changed",
+                        "sales_order.fulfilled",
+                        "sales_order.cancelled",
+                        "inventory.stock_out",
+                        "inventory.stock_in",
                     ]
                 )
             )
@@ -272,6 +306,10 @@ def test_quotation_conversion_order_status_and_audit_without_inventory_deduction
             "quotation.converted",
             "sales_order.created",
             "sales_order.status_changed",
+            "sales_order.fulfilled",
+            "sales_order.cancelled",
+            "inventory.stock_out",
+            "inventory.stock_in",
         } <= actions
         metadata = json.dumps([event.event_metadata for event in audit_events])
         for sensitive_or_business_value in (
@@ -471,3 +509,138 @@ def test_accepted_expired_quotation_cannot_be_converted(sales_client) -> None:
     assert response.json()["detail"] == "An expired quotation cannot be converted."
     with factory() as session:
         assert session.scalar(select(func.count()).select_from(SalesOrder)) == 0
+
+
+def test_fulfilment_failure_rolls_back_prior_stock_movements(sales_client) -> None:
+    client, factory, admin_password, _, customer_id, _, product_id, _ = sales_client
+    admin_headers = {
+        "Authorization": f"Bearer {token(client, 'sales-admin@example.com', admin_password)}"
+    }
+    with factory() as session, session.begin():
+        existing = session.get(Product, product_id)
+        scarce = Product(
+            id=UUID(int=(2**128 - 1)),
+            sku="SALE-999",
+            name="Scarce tracked product",
+            unit_id=existing.unit_id,
+            product_type="inventory",
+            tracks_inventory=True,
+        )
+        session.add(scarce)
+        session.flush()
+        session.add(InventoryBalance(product_id=scarce.id, quantity=Decimal("1.000")))
+        scarce_id = scarce.id
+
+    quotation = client.post(
+        "/api/v1/quotations", headers=admin_headers,
+        json=quotation_payload(
+            customer_id,
+            product_id,
+            lines=[
+                {"product_id": str(product_id), "quantity": "1", "unit_price": "2.00"},
+                {"product_id": str(scarce_id), "quantity": "2", "unit_price": "2.00"},
+            ],
+        ),
+    ).json()
+    quote_id = quotation["id"]
+    assert client.patch(
+        f"/api/v1/quotations/{quote_id}/status", headers=admin_headers, json={"status": "sent"}
+    ).status_code == 200
+    assert client.patch(
+        f"/api/v1/quotations/{quote_id}/status", headers=admin_headers, json={"status": "accepted"}
+    ).status_code == 200
+    order = client.post(f"/api/v1/quotations/{quote_id}/convert", headers=admin_headers).json()
+    order_id = UUID(order["id"])
+    assert client.patch(
+        f"/api/v1/sales-orders/{order_id}/status", headers=admin_headers,
+        json={"status": "confirmed"},
+    ).status_code == 200
+
+    failed = client.post(f"/api/v1/sales-orders/{order_id}/fulfil", headers=admin_headers)
+    assert failed.status_code == 409
+    assert client.get(f"/api/v1/sales-orders/{order_id}", headers=admin_headers).json()["status"] == "confirmed"
+    with factory() as session:
+        assert session.get(InventoryBalance, product_id).quantity == Decimal("17.000")
+        assert session.get(InventoryBalance, scarce_id).quantity == Decimal("1.000")
+        assert session.scalar(
+            select(func.count()).select_from(InventoryTransaction)
+            .where(InventoryTransaction.sales_order_id == order_id)
+        ) == 0
+        assert session.scalar(
+            select(func.count()).select_from(AuditLog)
+            .where(AuditLog.action == "sales_order.fulfilled", AuditLog.entity_id == str(order_id))
+        ) == 0
+
+
+def test_cancel_before_fulfilment_does_not_move_inventory_and_write_permissions_are_separate(sales_client) -> None:
+    client, factory, admin_password, user_password, customer_id, _, product_id, _ = sales_client
+    admin_headers = {
+        "Authorization": f"Bearer {token(client, 'sales-admin@example.com', admin_password)}"
+    }
+    user_headers = {
+        "Authorization": f"Bearer {token(client, 'sales-user@example.com', user_password)}"
+    }
+    quotation = client.post(
+        "/api/v1/quotations", headers=admin_headers,
+        json=quotation_payload(customer_id, product_id),
+    ).json()
+    quote_id = quotation["id"]
+    for status_value in ("sent", "accepted"):
+        assert client.patch(
+            f"/api/v1/quotations/{quote_id}/status", headers=admin_headers,
+            json={"status": status_value},
+        ).status_code == 200
+    order = client.post(f"/api/v1/quotations/{quote_id}/convert", headers=admin_headers).json()
+    order_id = order["id"]
+    assert client.post(f"/api/v1/sales-orders/{order_id}/fulfil", headers=user_headers).status_code == 403
+    assert client.post(f"/api/v1/sales-orders/{order_id}/cancel", headers=user_headers).status_code == 403
+    cancelled = client.post(f"/api/v1/sales-orders/{order_id}/cancel", headers=admin_headers)
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    with factory() as session:
+        assert session.get(InventoryBalance, product_id).quantity == Decimal("17.000")
+        assert session.scalar(
+            select(func.count()).select_from(InventoryTransaction)
+            .where(InventoryTransaction.sales_order_id == UUID(order_id))
+        ) == 0
+
+
+def test_product_inventory_tracking_cannot_be_disabled_before_fulfilled_order_is_cancelled(sales_client) -> None:
+    client, factory, admin_password, _, customer_id, _, product_id, _ = sales_client
+    headers = {
+        "Authorization": f"Bearer {token(client, 'sales-admin@example.com', admin_password)}"
+    }
+    with factory() as session:
+        product = session.get(Product, product_id)
+        payload = {
+            "sku": product.sku,
+            "name": product.name,
+            "description": product.description,
+            "category_id": str(product.category_id) if product.category_id else None,
+            "unit_id": str(product.unit_id),
+            "product_type": product.product_type,
+            "is_active": product.is_active,
+            "tracks_inventory": False,
+        }
+    quotation = client.post(
+        "/api/v1/quotations", headers=headers,
+        json=quotation_payload(
+            customer_id, product_id,
+            lines=[{"product_id": str(product_id), "quantity": "17", "unit_price": "1.00"}],
+        ),
+    ).json()
+    quote_id = quotation["id"]
+    for status_value in ("sent", "accepted"):
+        assert client.patch(
+            f"/api/v1/quotations/{quote_id}/status", headers=headers,
+            json={"status": status_value},
+        ).status_code == 200
+    order = client.post(f"/api/v1/quotations/{quote_id}/convert", headers=headers).json()
+    assert client.patch(
+        f"/api/v1/sales-orders/{order['id']}/status", headers=headers,
+        json={"status": "confirmed"},
+    ).status_code == 200
+    assert client.post(f"/api/v1/sales-orders/{order['id']}/fulfil", headers=headers).status_code == 200
+    disabled = client.put(f"/api/v1/products/{product_id}", headers=headers, json=payload)
+    assert disabled.status_code == 409
+    assert "fulfilled sales order" in disabled.json()["detail"]

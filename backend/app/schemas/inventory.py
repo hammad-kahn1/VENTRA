@@ -38,6 +38,7 @@ class InventoryTransactionRead(BaseModel):
     id: UUID
     product_id: UUID
     actor_id: UUID | None
+    sales_order_id: UUID | None = None
     transaction_type: str
     quantity: Decimal
     transaction_date: datetime

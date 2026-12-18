@@ -9,7 +9,9 @@ from app.api.v1 import (
     company_profile,
     customers,
     inventory,
+    invoices,
     purchasing,
+    roles,
     sales,
     suppliers,
     users,
@@ -24,6 +26,8 @@ api_router.include_router(
 api_router.include_router(catalog.units_router, prefix="/units", tags=["units"])
 api_router.include_router(catalog.products_router, prefix="/products", tags=["products"])
 api_router.include_router(inventory.router, prefix="/inventory", tags=["inventory"])
+api_router.include_router(invoices.invoices_router, prefix="/invoices", tags=["invoices"])
+api_router.include_router(invoices.payments_router, prefix="/payments", tags=["payments"])
 api_router.include_router(suppliers.router, prefix="/suppliers", tags=["suppliers"])
 api_router.include_router(customers.router, prefix="/customers", tags=["customers"])
 api_router.include_router(sales.quotations_router, prefix="/quotations", tags=["quotations"])
@@ -36,6 +40,7 @@ api_router.include_router(
 )
 api_router.include_router(company_profile.router, prefix="/company-profile", tags=["company-profile"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
+api_router.include_router(roles.router, tags=["roles", "permissions"])
 
 
 @api_router.get("/health", tags=["health"])

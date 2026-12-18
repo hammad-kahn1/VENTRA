@@ -25,6 +25,7 @@ def post_stock_movement(
     transaction_date: datetime | None = None,
     reference: str | None = None,
     notes: str | None = None,
+    sales_order_id: UUID | None = None,
 ) -> InventoryTransaction:
     """Update one tracked balance and append its immutable inventory ledger row.
 
@@ -78,6 +79,7 @@ def post_stock_movement(
     transaction = InventoryTransaction(
         product_id=product.id,
         actor_id=actor.id,
+        sales_order_id=sales_order_id,
         transaction_type=transaction_type,
         quantity=quantity,
         transaction_date=transaction_date or datetime.now(timezone.utc),

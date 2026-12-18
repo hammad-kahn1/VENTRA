@@ -12,6 +12,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
     text,
@@ -52,6 +53,10 @@ class InventoryTransaction(Base):
         CheckConstraint("quantity > 0", name="ck_inventory_transactions_quantity_positive"),
         Index("ix_inventory_transactions_product_date", "product_id", "transaction_date"),
         Index("ix_inventory_transactions_type_date", "transaction_type", "transaction_date"),
+        UniqueConstraint(
+            "sales_order_id", "product_id", "transaction_type",
+            name="uq_inventory_transactions_sales_order_product_type",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -60,6 +65,9 @@ class InventoryTransaction(Base):
     )
     actor_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    sales_order_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("sales_orders.id", ondelete="RESTRICT")
     )
     transaction_type: Mapped[str] = mapped_column(String(16), nullable=False)
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False)

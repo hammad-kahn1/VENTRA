@@ -10,9 +10,10 @@ from sqlalchemy.orm import Session
 from app.core.auth import get_current_principal, require_permission
 from app.database.session import get_db_session
 from app.models.catalog import Product, ProductCategory, UnitOfMeasure
-from app.models.inventory import InventoryBalance
+from app.models.inventory import InventoryBalance, InventoryTransaction
 from app.models.identity import User
 from app.models.purchasing import PurchaseOrder, PurchaseOrderLine
+from app.models.sales import SalesOrder, SalesOrderLine
 from app.schemas.catalog import (
     ProductCategoryCreate,
     ProductCategoryRead,
@@ -353,6 +354,35 @@ def update_product(
             detail="A product with positive inventory cannot stop tracking inventory.",
         )
     if not payload.tracks_inventory:
+        outstanding_sales_order = session.scalar(
+            select(SalesOrderLine.id)
+            .join(SalesOrder, SalesOrder.id == SalesOrderLine.sales_order_id)
+            .where(
+                SalesOrderLine.product_id == product.id,
+                SalesOrder.status.in_(["pending", "confirmed"]),
+            )
+            .limit(1)
+        )
+        if outstanding_sales_order is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A product on an open sales order must keep tracking inventory.",
+            )
+        outstanding_sales_fulfilment = session.scalar(
+            select(InventoryTransaction.id)
+            .join(SalesOrder, SalesOrder.id == InventoryTransaction.sales_order_id)
+            .where(
+                InventoryTransaction.product_id == product.id,
+                InventoryTransaction.transaction_type == "stock_out",
+                SalesOrder.status == "completed",
+            )
+            .limit(1)
+        )
+        if outstanding_sales_fulfilment is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A product on a fulfilled sales order must keep tracking inventory until the order is cancelled.",
+            )
         outstanding_purchase_line = session.scalar(
             select(PurchaseOrderLine.id)
             .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderLine.purchase_order_id)

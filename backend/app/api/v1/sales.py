@@ -1,4 +1,4 @@
-"""Quotation and sales-order endpoints; inventory is not changed here."""
+"""Quotation and sales-order endpoints, including fulfilment integration."""
 
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
@@ -13,7 +13,7 @@ from app.core.auth import get_current_principal, require_permission
 from app.database.session import get_db_session
 from app.models.catalog import Product
 from app.models.customer import Customer
-from app.models.identity import User
+from app.models.identity import Permission, RolePermission, User, UserRole
 from app.models.sales import (
     Quotation,
     QuotationLine,
@@ -33,6 +33,7 @@ from app.schemas.sales import (
     SalesOrderStatusUpdate,
 )
 from app.services.audit import record_audit_event
+from app.services.sales_fulfillment import cancel_sales_order, fulfil_sales_order
 
 quotations_router = APIRouter()
 sales_orders_router = APIRouter()
@@ -133,6 +134,21 @@ def _audit(
         entity_id=entity_id,
         metadata={"changed_fields": fields},
     )
+
+
+def _require_sales_order_permission(session: Session, user: User, code: str) -> None:
+    permission_id = session.scalar(
+        select(Permission.id)
+        .join(RolePermission, RolePermission.permission_id == Permission.id)
+        .join(UserRole, UserRole.role_id == RolePermission.role_id)
+        .where(UserRole.user_id == user.id, Permission.code == code)
+        .limit(1)
+    )
+    if permission_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to perform this action.",
+        )
 
 
 @quotations_router.post("", response_model=QuotationRead, status_code=201)
@@ -438,9 +454,17 @@ def update_sales_order_status(
         raise _not_found("Sales order")
     if payload.status == sales_order.status:
         return SalesOrderRead.model_validate(sales_order)
+    if payload.status == "completed":
+        _require_sales_order_permission(session, administrator, "sales_orders:fulfil")
+        sales_order = fulfil_sales_order(session, actor=administrator, sales_order_id=sales_order.id)
+        return SalesOrderRead.model_validate(sales_order)
+    if payload.status == "cancelled":
+        _require_sales_order_permission(session, administrator, "sales_orders:cancel")
+        sales_order = cancel_sales_order(session, actor=administrator, sales_order_id=sales_order.id)
+        return SalesOrderRead.model_validate(sales_order)
     allowed = {
-        "pending": {"confirmed", "cancelled"},
-        "confirmed": {"completed", "cancelled"},
+        "pending": {"confirmed"},
+        "confirmed": set(),
         "cancelled": set(),
         "completed": set(),
     }
@@ -457,3 +481,23 @@ def update_sales_order_status(
         ["status"],
     )
     return SalesOrderRead.model_validate(sales_order)
+
+
+@sales_orders_router.post("/{sales_order_id}/fulfil", response_model=SalesOrderRead)
+def fulfil_sales_order_endpoint(
+    sales_order_id: UUID,
+    administrator: User = Depends(require_permission("sales_orders:fulfil")),
+    session: Session = Depends(get_db_session),
+) -> SalesOrderRead:
+    order = fulfil_sales_order(session, actor=administrator, sales_order_id=sales_order_id)
+    return SalesOrderRead.model_validate(order)
+
+
+@sales_orders_router.post("/{sales_order_id}/cancel", response_model=SalesOrderRead)
+def cancel_sales_order_endpoint(
+    sales_order_id: UUID,
+    administrator: User = Depends(require_permission("sales_orders:cancel")),
+    session: Session = Depends(get_db_session),
+) -> SalesOrderRead:
+    order = cancel_sales_order(session, actor=administrator, sales_order_id=sales_order_id)
+    return SalesOrderRead.model_validate(order)
