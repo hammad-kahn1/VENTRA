@@ -229,6 +229,31 @@ def test_role_permission_change_is_audited(audit_client) -> None:
         assert event.event_metadata == {"permission": "audit_logs:read"}
 
 
+@pytest.mark.parametrize(
+    "permission_code",
+    ["suppliers:create", "suppliers:update", "suppliers:deactivate"],
+)
+@pytest.mark.parametrize("granted", [True, False])
+def test_supplier_role_permission_changes_are_audited(
+    audit_client, permission_code: str, granted: bool
+) -> None:
+    _, factory, _, _ = audit_client
+    with factory() as session, session.begin():
+        role_id = session.scalar(select(Role.id).where(Role.name == "admin"))
+        actor_id = session.scalar(select(User.id).where(User.email == "audit-admin@example.com"))
+        assert role_id is not None and actor_id is not None
+        event = record_role_permission_change(
+            session,
+            actor_id=actor_id,
+            role_id=role_id,
+            permission_code=permission_code,
+            granted=granted,
+        )
+        expected_action = "role.permission_assigned" if granted else "role.permission_revoked"
+        assert event.action == expected_action
+        assert event.event_metadata == {"permission": permission_code}
+
+
 def test_company_profile_deletion_and_permission_revocation_are_audited(audit_client) -> None:
     client, factory, admin_password, _ = audit_client
     admin_token = login(client, "audit-admin@example.com", admin_password)

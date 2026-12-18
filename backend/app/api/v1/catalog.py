@@ -12,6 +12,7 @@ from app.database.session import get_db_session
 from app.models.catalog import Product, ProductCategory, UnitOfMeasure
 from app.models.inventory import InventoryBalance
 from app.models.identity import User
+from app.models.purchasing import PurchaseOrder, PurchaseOrderLine
 from app.schemas.catalog import (
     ProductCategoryCreate,
     ProductCategoryRead,
@@ -351,6 +352,22 @@ def update_product(
             status_code=status.HTTP_409_CONFLICT,
             detail="A product with positive inventory cannot stop tracking inventory.",
         )
+    if not payload.tracks_inventory:
+        outstanding_purchase_line = session.scalar(
+            select(PurchaseOrderLine.id)
+            .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderLine.purchase_order_id)
+            .where(
+                PurchaseOrderLine.product_id == product.id,
+                PurchaseOrder.status.in_(["submitted", "approved", "partially_received"]),
+                PurchaseOrderLine.quantity_received < PurchaseOrderLine.quantity_ordered,
+            )
+            .limit(1)
+        )
+        if outstanding_purchase_line is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A product with outstanding purchase quantities must keep tracking inventory.",
+            )
     try:
         with session.begin_nested():
             for key, value in values.items():

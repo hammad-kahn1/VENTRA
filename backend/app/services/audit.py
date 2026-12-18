@@ -33,6 +33,19 @@ _ACTION_ENTITY = {
     "supplier.created": "supplier",
     "supplier.updated": "supplier",
     "supplier.deactivated": "supplier",
+    "customer.created": "customer",
+    "customer.updated": "customer",
+    "customer.deactivated": "customer",
+    "quotation.created": "quotation",
+    "quotation.updated": "quotation",
+    "quotation.status_changed": "quotation",
+    "quotation.converted": "quotation",
+    "sales_order.created": "sales_order",
+    "sales_order.status_changed": "sales_order",
+    "purchase_order.created": "purchase_order",
+    "purchase_order.updated": "purchase_order",
+    "purchase_order.status_changed": "purchase_order",
+    "goods_receipt.created": "goods_receipt",
 }
 _ACTION_METADATA_KEYS = {
     "user.created": {"source"},
@@ -59,6 +72,19 @@ _ACTION_METADATA_KEYS = {
     "supplier.created": {"changed_fields"},
     "supplier.updated": {"changed_fields"},
     "supplier.deactivated": {"changed_fields"},
+    "customer.created": {"changed_fields"},
+    "customer.updated": {"changed_fields"},
+    "customer.deactivated": {"changed_fields"},
+    "quotation.created": {"changed_fields"},
+    "quotation.updated": {"changed_fields"},
+    "quotation.status_changed": {"changed_fields"},
+    "quotation.converted": {"changed_fields"},
+    "sales_order.created": {"changed_fields"},
+    "sales_order.status_changed": {"changed_fields"},
+    "purchase_order.created": {"changed_fields"},
+    "purchase_order.updated": {"changed_fields"},
+    "purchase_order.status_changed": {"changed_fields"},
+    "goods_receipt.created": {"changed_fields"},
 }
 _SAFE_METADATA_VALUES = {
     "source": {"administrator_api", "interactive_bootstrap"},
@@ -82,6 +108,24 @@ _SAFE_METADATA_VALUES = {
         "products:delete",
         "inventory:stock_in",
         "inventory:stock_out",
+        "suppliers:create",
+        "suppliers:update",
+        "suppliers:deactivate",
+        "customers:create",
+        "customers:update",
+        "customers:deactivate",
+        "quotations:create",
+        "quotations:update",
+        "quotations:change_status",
+        "quotations:convert",
+        "sales_orders:create",
+        "sales_orders:change_status",
+        "purchase_orders:create",
+        "purchase_orders:update",
+        "purchase_orders:submit",
+        "purchase_orders:approve",
+        "purchase_orders:cancel",
+        "goods_receipts:create",
     },
 }
 _COMPANY_FIELDS = {
@@ -117,6 +161,40 @@ _SUPPLIER_FIELDS = {
     "notes",
     "is_active",
 }
+_CUSTOMER_FIELDS = {
+    "name",
+    "contact_person",
+    "email",
+    "phone",
+    "billing_address",
+    "shipping_address",
+    "tax_id",
+    "registration_number",
+    "notes",
+    "is_active",
+}
+_SALES_FIELDS = {
+    "customer_id",
+    "valid_until",
+    "notes",
+    "lines",
+    "status",
+    "quotation_id",
+    "sales_order_id",
+    "line_items",
+}
+_PURCHASING_FIELDS = {
+    "supplier_id",
+    "order_date",
+    "expected_date",
+    "notes",
+    "lines",
+    "status",
+    "purchase_order_id",
+    "received_at",
+    "reference",
+    "receipt_lines",
+}
 
 
 def _validated_metadata(action: str, metadata: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -129,7 +207,14 @@ def _validated_metadata(action: str, metadata: Mapping[str, Any] | None) -> dict
             if not isinstance(value, Iterable) or isinstance(value, (str, bytes)):
                 raise ValueError("Audit metadata contains an invalid field list.")
             fields = list(value)
-            allowed_fields = _COMPANY_FIELDS | _CATALOG_FIELDS | _SUPPLIER_FIELDS
+            allowed_fields = (
+                _COMPANY_FIELDS
+                | _CATALOG_FIELDS
+                | _SUPPLIER_FIELDS
+                | _CUSTOMER_FIELDS
+                | _SALES_FIELDS
+                | _PURCHASING_FIELDS
+            )
             if any(not isinstance(field, str) or field not in allowed_fields for field in fields):
                 raise ValueError("Audit metadata contains an invalid field list.")
             values[key] = sorted(set(fields))

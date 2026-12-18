@@ -1,11 +1,10 @@
 """Authenticated inventory reads and permission-controlled stock movements."""
 
-from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_principal, require_permission
@@ -18,7 +17,7 @@ from app.schemas.inventory import (
     InventoryMovementCreate,
     InventoryTransactionRead,
 )
-from app.services.audit import record_audit_event
+from app.services.inventory import post_stock_movement
 
 router = APIRouter()
 
@@ -90,76 +89,15 @@ def _post_movement(
     payload: InventoryMovementCreate,
     transaction_type: Literal["stock_in", "stock_out"],
 ) -> InventoryTransactionRead:
-    # Product-row locking serializes movements with each other and with changes to
-    # the product's inventory-tracking flag. The balance update is also conditional
-    # so stock-out cannot take the balance below zero on databases without row locks.
-    product = session.scalar(
-        select(Product)
-        .where(Product.id == payload.product_id)
-        .with_for_update()
-    )
-    if product is None:
-        raise _not_found()
-    if not product.tracks_inventory or product.product_type != "inventory":
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Product is not configured for inventory tracking.",
-        )
-
-    balance = session.get(InventoryBalance, product.id)
-    if balance is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Inventory balance is not initialized for this product.",
-        )
-
-    values: dict[str, object]
-    conditions = [InventoryBalance.product_id == product.id]
-    if transaction_type == "stock_in":
-        values = {
-            "quantity": InventoryBalance.quantity + payload.quantity,
-            "updated_at": func.now(),
-        }
-    else:
-        conditions.append(InventoryBalance.quantity >= payload.quantity)
-        values = {
-            "quantity": InventoryBalance.quantity - payload.quantity,
-            "updated_at": func.now(),
-        }
-
-    new_quantity = session.execute(
-        update(InventoryBalance)
-        .where(*conditions)
-        .values(**values)
-        .returning(InventoryBalance.quantity)
-        .execution_options(synchronize_session=False)
-    ).scalar_one_or_none()
-    if new_quantity is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Insufficient inventory for this stock-out.",
-        )
-
-    transaction = InventoryTransaction(
-        product_id=product.id,
-        actor_id=actor.id,
-        transaction_type=transaction_type,
+    transaction = post_stock_movement(
+        session,
+        actor=actor,
+        product_id=payload.product_id,
         quantity=payload.quantity,
-        transaction_date=payload.transaction_date or datetime.now(timezone.utc),
+        transaction_type=transaction_type,
+        transaction_date=payload.transaction_date,
         reference=payload.reference,
         notes=payload.notes,
-    )
-    session.add(transaction)
-    session.flush()
-
-    # Reference, notes, and quantity remain in the inventory ledger only. Audit
-    # metadata is empty to prevent free-form text or operational details leaking.
-    record_audit_event(
-        session,
-        actor_id=actor.id,
-        action=f"inventory.{transaction_type}",
-        entity_type="inventory_transaction",
-        entity_id=transaction.id,
     )
     return InventoryTransactionRead.model_validate(transaction)
 

@@ -2,7 +2,18 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import audit_logs, auth, catalog, company_profile, inventory, users
+from app.api.v1 import (
+    audit_logs,
+    auth,
+    catalog,
+    company_profile,
+    customers,
+    inventory,
+    purchasing,
+    sales,
+    suppliers,
+    users,
+)
 
 api_router = APIRouter()
 api_router.include_router(audit_logs.router, prefix="/audit-logs", tags=["audit-logs"])
@@ -13,6 +24,16 @@ api_router.include_router(
 api_router.include_router(catalog.units_router, prefix="/units", tags=["units"])
 api_router.include_router(catalog.products_router, prefix="/products", tags=["products"])
 api_router.include_router(inventory.router, prefix="/inventory", tags=["inventory"])
+api_router.include_router(suppliers.router, prefix="/suppliers", tags=["suppliers"])
+api_router.include_router(customers.router, prefix="/customers", tags=["customers"])
+api_router.include_router(sales.quotations_router, prefix="/quotations", tags=["quotations"])
+api_router.include_router(sales.sales_orders_router, prefix="/sales-orders", tags=["sales-orders"])
+api_router.include_router(
+    purchasing.purchase_orders_router, prefix="/purchase-orders", tags=["purchase-orders"]
+)
+api_router.include_router(
+    purchasing.goods_receipts_router, prefix="/goods-receipts", tags=["goods-receipts"]
+)
 api_router.include_router(company_profile.router, prefix="/company-profile", tags=["company-profile"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
 

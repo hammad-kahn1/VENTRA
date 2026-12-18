@@ -6,6 +6,21 @@ from app.models.audit_log import AuditLog
 from app.models.catalog import Product, ProductCategory, UnitOfMeasure
 from app.models.inventory import InventoryBalance, InventoryTransaction
 from app.models.supplier import Supplier
+from app.models.customer import Customer
+from app.models.sales import (
+    Quotation,
+    QuotationLine,
+    SalesDocumentCounter,
+    SalesOrder,
+    SalesOrderLine,
+)
+from app.models.purchasing import (
+    GoodsReceipt,
+    GoodsReceiptLine,
+    PurchaseDocumentCounter,
+    PurchaseOrder,
+    PurchaseOrderLine,
+)
 
 __all__ = [
     "CompanyProfile",
@@ -16,6 +31,17 @@ __all__ = [
     "InventoryBalance",
     "InventoryTransaction",
     "Supplier",
+    "Customer",
+    "Quotation",
+    "QuotationLine",
+    "SalesDocumentCounter",
+    "SalesOrder",
+    "SalesOrderLine",
+    "PurchaseDocumentCounter",
+    "PurchaseOrder",
+    "PurchaseOrderLine",
+    "GoodsReceipt",
+    "GoodsReceiptLine",
     "Permission",
     "RevokedToken",
     "Role",
