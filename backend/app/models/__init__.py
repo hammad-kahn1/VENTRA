@@ -27,6 +27,12 @@ from app.models.invoicing import (
     CustomerPayment,
     InvoiceDocumentCounter,
 )
+from app.models.supplier_billing import (
+    SupplierBill,
+    SupplierBillCounter,
+    SupplierBillLine,
+    SupplierPayment,
+)
 
 __all__ = [
     "CompanyProfile",
@@ -52,6 +58,10 @@ __all__ = [
     "CustomerInvoiceLine",
     "CustomerPayment",
     "InvoiceDocumentCounter",
+    "SupplierBill",
+    "SupplierBillCounter",
+    "SupplierBillLine",
+    "SupplierPayment",
     "Permission",
     "RevokedToken",
     "Role",

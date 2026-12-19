@@ -1,6 +1,7 @@
 """Validation and response schemas for the product catalog."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -70,6 +71,7 @@ class ProductCreate(CatalogInput):
     product_type: ProductType
     is_active: bool = True
     tracks_inventory: bool = False
+    reorder_level: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=3)
 
     @field_validator("sku", mode="before")
     @classmethod
@@ -92,6 +94,8 @@ class ProductCreate(CatalogInput):
     def validate_inventory_tracking(self) -> "ProductCreate":
         if self.product_type != "inventory" and self.tracks_inventory:
             raise ValueError("Only inventory products can track inventory.")
+        if self.reorder_level is not None and not self.tracks_inventory:
+            raise ValueError("A reorder level requires inventory tracking.")
         return self
 
 

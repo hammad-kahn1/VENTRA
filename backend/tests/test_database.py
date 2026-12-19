@@ -29,7 +29,15 @@ def test_settings_load_database_urls_from_environment(monkeypatch: pytest.Monkey
 
 
 def test_engine_normalizes_postgres_url_without_connecting(monkeypatch: pytest.MonkeyPatch) -> None:
-    settings = Settings(database_url="postgresql://app:secret@db.example.test/ventra")
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://app:secret@db.example.test/ventra",
+        database_pool_size=7,
+        database_max_overflow=3,
+        database_pool_timeout_seconds=20,
+        database_pool_recycle_seconds=600,
+        database_connect_timeout_seconds=5,
+    )
     monkeypatch.setattr(database_session, "get_settings", lambda: settings)
     create_engine = MagicMock(return_value=object())
     monkeypatch.setattr(database_session, "create_engine", create_engine)
@@ -39,7 +47,33 @@ def test_engine_normalizes_postgres_url_without_connecting(monkeypatch: pytest.M
 
     url = create_engine.call_args.args[0]
     assert url.drivername == "postgresql+psycopg"
-    assert create_engine.call_args.kwargs == {"pool_pre_ping": True}
+    assert create_engine.call_args.kwargs == {
+        "pool_pre_ping": True,
+        "hide_parameters": True,
+        "pool_size": 7,
+        "max_overflow": 3,
+        "pool_timeout": 20,
+        "pool_recycle": 600,
+        "connect_args": {"connect_timeout": 5, "application_name": "ventra-api"},
+    }
+    database_session.get_engine.cache_clear()
+
+
+def test_engine_can_disable_prepared_statements(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://app:secret@db.example.test/ventra",
+        database_disable_prepared_statements=True,
+    )
+    monkeypatch.setattr(database_session, "get_settings", lambda: settings)
+    create_engine = MagicMock(return_value=object())
+    monkeypatch.setattr(database_session, "create_engine", create_engine)
+    database_session.get_engine.cache_clear()
+
+    database_session.get_engine()
+
+    assert create_engine.call_args.kwargs["connect_args"]["prepare_threshold"] is None
+    database_session.get_engine.cache_clear()
 
 
 def test_engine_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:

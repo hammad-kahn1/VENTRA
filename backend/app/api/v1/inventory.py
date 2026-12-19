@@ -47,7 +47,7 @@ def _balance_view(session: Session, product_id: UUID) -> InventoryBalanceRead | 
 @router.get("/balances", response_model=list[InventoryBalanceRead])
 def list_inventory_balances(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ) -> list[InventoryBalanceRead]:
@@ -75,7 +75,7 @@ def list_inventory_balances(
 def get_inventory_balance(
     product_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> InventoryBalanceRead:
     balance = _balance_view(session, product_id)
     if balance is None:
@@ -110,7 +110,7 @@ def _post_movement(
 def stock_in(
     payload: InventoryMovementCreate,
     administrator: User = Depends(require_permission("inventory:stock_in")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> InventoryTransactionRead:
     return _post_movement(session, administrator, payload, "stock_in")
 
@@ -123,7 +123,7 @@ def stock_in(
 def stock_out(
     payload: InventoryMovementCreate,
     administrator: User = Depends(require_permission("inventory:stock_out")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> InventoryTransactionRead:
     return _post_movement(session, administrator, payload, "stock_out")
 
@@ -131,7 +131,7 @@ def stock_out(
 @router.get("/transactions", response_model=list[InventoryTransactionRead])
 def list_inventory_transactions(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     product_id: UUID | None = None,
     transaction_type: Literal["stock_in", "stock_out"] | None = None,
     limit: int = Query(default=50, ge=1, le=100),
@@ -155,7 +155,7 @@ def list_inventory_transactions(
 def get_inventory_transaction(
     transaction_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> InventoryTransactionRead:
     record = session.get(InventoryTransaction, transaction_id)
     if record is None:

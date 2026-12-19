@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
@@ -9,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -83,6 +85,10 @@ class Product(Base):
             "product_type = 'inventory' OR tracks_inventory = false",
             name="ck_products_inventory_tracking_type",
         ),
+        CheckConstraint(
+            "reorder_level IS NULL OR (reorder_level >= 0 AND tracks_inventory = true)",
+            name="ck_products_reorder_level_nonnegative",
+        ),
         UniqueConstraint("sku", name="uq_products_sku"),
         Index("ix_products_category_id", "category_id"),
         Index("ix_products_unit_id", "unit_id"),
@@ -104,6 +110,7 @@ class Product(Base):
     tracks_inventory: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )
+    reorder_level: Mapped[Decimal | None] = mapped_column(Numeric(18, 3))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

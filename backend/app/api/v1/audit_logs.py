@@ -16,7 +16,7 @@ router = APIRouter()
 @router.get("", response_model=list[AuditLogRead])
 def list_audit_logs(
     _administrator: User = Depends(require_permission("audit_logs:read")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> list[AuditLogRead]:

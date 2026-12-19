@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.catalog import Product
 from app.models.identity import User
 from app.models.inventory import InventoryTransaction
-from app.models.sales import SalesOrder, SalesOrderLine
+from app.models.invoicing import CustomerInvoice
+from app.models.sales import SalesOrder
 from app.services.audit import record_audit_event
 from app.services.inventory import post_stock_movement
 
@@ -110,6 +111,15 @@ def cancel_sales_order(
         raise _conflict("Sales order has already been cancelled.")
     if order.status not in {"pending", "confirmed", "completed"}:
         raise _conflict("Sales order cannot be cancelled from its current status.")
+    # Invoice generation locks the same order row, so this check cannot race it.
+    active_invoice = session.scalar(
+        select(CustomerInvoice.id).where(
+            CustomerInvoice.sales_order_id == order.id,
+            CustomerInvoice.status != "cancelled",
+        )
+    )
+    if active_invoice is not None:
+        raise _conflict("Cancel the sales order's invoice before cancelling the order.")
 
     reversed_inventory = False
     if order.status == "completed":

@@ -154,7 +154,7 @@ def _locked_purchase_order(session: Session, purchase_order_id: UUID) -> Purchas
 def create_purchase_order(
     payload: PurchaseOrderCreate,
     administrator: User = Depends(require_permission("purchase_orders:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> PurchaseOrderRead:
     _validate_references(
         session, payload.supplier_id, {line.product_id for line in payload.lines}
@@ -191,7 +191,7 @@ def create_purchase_order(
 @purchase_orders_router.get("", response_model=list[PurchaseOrderRead])
 def list_purchase_orders(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     supplier_id: UUID | None = None,
     order_status: PurchaseOrderStatus | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=100),
@@ -214,7 +214,7 @@ def list_purchase_orders(
 def get_purchase_order(
     purchase_order_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> PurchaseOrderRead:
     order = session.scalar(
         select(PurchaseOrder)
@@ -231,7 +231,7 @@ def update_purchase_order(
     purchase_order_id: UUID,
     payload: PurchaseOrderUpdate,
     administrator: User = Depends(require_permission("purchase_orders:update")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> PurchaseOrderRead:
     order = _locked_purchase_order(session, purchase_order_id)
     if order.status != "draft":
@@ -287,7 +287,7 @@ def update_purchase_order(
 def submit_purchase_order(
     purchase_order_id: UUID,
     administrator: User = Depends(require_permission("purchase_orders:submit")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> PurchaseOrderRead:
     order = _locked_purchase_order(session, purchase_order_id)
     if order.status != "draft":
@@ -313,7 +313,7 @@ def submit_purchase_order(
 def approve_purchase_order(
     purchase_order_id: UUID,
     administrator: User = Depends(require_permission("purchase_orders:approve")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> PurchaseOrderRead:
     order = _locked_purchase_order(session, purchase_order_id)
     if order.status != "submitted":
@@ -337,7 +337,7 @@ def approve_purchase_order(
 def cancel_purchase_order(
     purchase_order_id: UUID,
     administrator: User = Depends(require_permission("purchase_orders:cancel")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> PurchaseOrderRead:
     order = _locked_purchase_order(session, purchase_order_id)
     if order.status == "cancelled":
@@ -377,7 +377,7 @@ def receive_goods(
     response: Response,
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=128),
     administrator: User = Depends(require_permission("goods_receipts:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> GoodsReceiptRead:
     normalized_key = idempotency_key.strip()
     if not normalized_key:
@@ -397,7 +397,7 @@ def receive_goods(
 @goods_receipts_router.get("", response_model=list[GoodsReceiptRead])
 def list_goods_receipts(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     purchase_order_id: UUID | None = None,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -417,7 +417,7 @@ def list_goods_receipts(
 def get_goods_receipt(
     receipt_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> GoodsReceiptRead:
     receipt = session.scalar(
         select(GoodsReceipt)

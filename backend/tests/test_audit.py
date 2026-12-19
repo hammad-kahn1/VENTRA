@@ -236,6 +236,10 @@ def test_role_permission_change_is_audited(audit_client) -> None:
         "sales_orders:fulfil", "sales_orders:cancel",
         "invoices:read", "invoices:create", "invoices:issue", "invoices:cancel",
         "payments:read", "payments:create",
+        "supplier_bills:read", "supplier_bills:create", "supplier_bills:issue",
+        "supplier_bills:cancel", "supplier_payments:read", "supplier_payments:create",
+        "reports:sales:read", "reports:purchases:read", "reports:receivables:read",
+        "reports:payables:read", "reports:inventory:read", "reports:dashboard:read",
     ],
 )
 @pytest.mark.parametrize("granted", [True, False])

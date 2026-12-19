@@ -77,10 +77,13 @@ def generate_invoice(
     payload: InvoiceGenerate,
 ) -> CustomerInvoice:
     """Snapshot one completed sales order as a unique draft invoice."""
+    # Write-lock the order without changing it: the sales report dates
+    # revenue by the order's last change (its fulfilment), so invoicing must
+    # not move updated_at. A self-assignment still takes the row lock.
     locked_order_id = session.execute(
         update(SalesOrder)
         .where(SalesOrder.id == sales_order_id)
-        .values(updated_at=func.now())
+        .values(updated_at=SalesOrder.updated_at)
         .returning(SalesOrder.id)
     ).scalar_one_or_none()
     if locked_order_id is None:

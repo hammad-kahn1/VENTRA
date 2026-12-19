@@ -21,7 +21,15 @@ def normalize_postgres_url(url: str) -> str:
 
 
 def get_migration_url() -> str:
-    """Prefer Neon’s direct URL for migrations, falling back to DATABASE_URL."""
+    """Prefer Neon’s direct URL for migrations, falling back to DATABASE_URL.
+
+    Programmatic callers (the isolated PostgreSQL test harness) may pass an
+    explicit URL in ``config.attributes["database_url"]``; it bypasses the
+    environment and env files entirely.
+    """
+    explicit_url = config.attributes.get("database_url")
+    if explicit_url:
+        return normalize_postgres_url(str(explicit_url))
     settings = get_settings()
     url = settings.database_url_unpooled or settings.database_url
     if url is None:
@@ -54,6 +62,11 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
+        # Several migrations reuse identical textual SQL with the same bind
+        # name but bind their values differently; with SQLAlchemy's compiled
+        # cache a multi-step run (e.g. `downgrade base`) could reuse a compiled
+        # form without the value. Migrations are one-off, so skip the cache.
+        connection = connection.execution_options(compiled_cache=None)
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

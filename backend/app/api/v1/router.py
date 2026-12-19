@@ -12,8 +12,10 @@ from app.api.v1 import (
     invoices,
     purchasing,
     roles,
+    reports,
     sales,
     suppliers,
+    supplier_billing,
     users,
 )
 
@@ -29,6 +31,14 @@ api_router.include_router(inventory.router, prefix="/inventory", tags=["inventor
 api_router.include_router(invoices.invoices_router, prefix="/invoices", tags=["invoices"])
 api_router.include_router(invoices.payments_router, prefix="/payments", tags=["payments"])
 api_router.include_router(suppliers.router, prefix="/suppliers", tags=["suppliers"])
+api_router.include_router(
+    supplier_billing.supplier_bills_router, prefix="/supplier-bills", tags=["supplier-bills"]
+)
+api_router.include_router(
+    supplier_billing.supplier_payments_router,
+    prefix="/supplier-payments",
+    tags=["supplier-payments"],
+)
 api_router.include_router(customers.router, prefix="/customers", tags=["customers"])
 api_router.include_router(sales.quotations_router, prefix="/quotations", tags=["quotations"])
 api_router.include_router(sales.sales_orders_router, prefix="/sales-orders", tags=["sales-orders"])
@@ -41,6 +51,7 @@ api_router.include_router(
 api_router.include_router(company_profile.router, prefix="/company-profile", tags=["company-profile"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
 api_router.include_router(roles.router, tags=["roles", "permissions"])
+api_router.include_router(reports.router, prefix="/reports", tags=["reports"])
 
 
 @api_router.get("/health", tags=["health"])

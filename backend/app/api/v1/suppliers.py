@@ -49,7 +49,7 @@ def _audit(
 def create_supplier(
     payload: SupplierCreate,
     administrator: User = Depends(require_permission("suppliers:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SupplierRead:
     supplier = Supplier(**payload.model_dump())
     try:
@@ -71,7 +71,7 @@ def create_supplier(
 @router.get("", response_model=list[SupplierRead])
 def list_suppliers(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     is_active: bool | None = None,
     q: str | None = Query(default=None, min_length=1, max_length=100),
     limit: int = Query(default=50, ge=1, le=100),
@@ -99,7 +99,7 @@ def list_suppliers(
 def get_supplier(
     supplier_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SupplierRead:
     supplier = session.get(Supplier, supplier_id)
     if supplier is None:
@@ -112,7 +112,7 @@ def update_supplier(
     supplier_id: UUID,
     payload: SupplierUpdate,
     administrator: User = Depends(require_permission("suppliers:update")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SupplierRead:
     supplier = session.scalar(
         select(Supplier).where(Supplier.id == supplier_id).with_for_update()
@@ -160,7 +160,7 @@ def _deactivate_supplier(
 def deactivate_supplier(
     supplier_id: UUID,
     administrator: User = Depends(require_permission("suppliers:deactivate")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SupplierRead:
     supplier = _deactivate_supplier(session, administrator, supplier_id)
     return SupplierRead.model_validate(supplier)
@@ -170,7 +170,7 @@ def deactivate_supplier(
 def delete_supplier(
     supplier_id: UUID,
     administrator: User = Depends(require_permission("suppliers:deactivate")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> Response:
     """DELETE is a soft delete: retain the supplier and audit history."""
     _deactivate_supplier(session, administrator, supplier_id)

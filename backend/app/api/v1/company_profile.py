@@ -38,7 +38,7 @@ def _not_found() -> HTTPException:
 @router.get("", response_model=CompanyProfileRead)
 def read_company_profile(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> CompanyProfileRead:
     """Read the single company profile as any authenticated active user."""
     profile = session.get(CompanyProfile, _PROFILE_ID)
@@ -51,7 +51,7 @@ def read_company_profile(
 def create_company_profile(
     payload: CompanyProfileCreate,
     administrator: User = Depends(require_permission(_MANAGE_PERMISSION)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> CompanyProfileRead:
     """Create the company profile once; concurrent duplicate creates return 409."""
     if session.get(CompanyProfile, _PROFILE_ID) is not None:
@@ -85,7 +85,7 @@ def create_company_profile(
 def update_company_profile(
     payload: CompanyProfileUpdate,
     administrator: User = Depends(require_permission(_MANAGE_PERMISSION)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> CompanyProfileRead:
     """Replace company profile fields; a missing profile returns 404."""
     profile = session.get(CompanyProfile, _PROFILE_ID)
@@ -110,7 +110,7 @@ def update_company_profile(
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
 def delete_company_profile(
     administrator: User = Depends(require_permission(_MANAGE_PERMISSION)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> Response:
     """Remove the profile as an administrator; identity and user rows are untouched."""
     profile = session.get(CompanyProfile, _PROFILE_ID)

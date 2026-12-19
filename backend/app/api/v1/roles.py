@@ -52,7 +52,7 @@ def _user_or_404(session: Session, user_id: UUID) -> User:
 @router.get("/roles", response_model=list[RoleRead])
 def list_roles(
     _: User = Depends(require_permission("rbac:manage")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> list[RoleRead]:
     roles = session.scalars(select(Role).order_by(Role.name)).all()
     return [_role_read(session, role) for role in roles]
@@ -61,7 +61,7 @@ def list_roles(
 @router.get("/permissions", response_model=list[PermissionRead])
 def list_permissions(
     _: User = Depends(require_permission("rbac:manage")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> list[PermissionRead]:
     return list(session.scalars(select(Permission).order_by(Permission.code)).all())
 
@@ -70,7 +70,7 @@ def list_permissions(
 def create_role(
     payload: RoleCreate,
     actor: User = Depends(require_permission("rbac:manage")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoleRead:
     if payload.name.casefold() == "admin":
         raise HTTPException(status_code=409, detail="The administrator role name is reserved.")
@@ -94,7 +94,7 @@ def create_role(
 def get_role(
     role_id: UUID,
     _: User = Depends(require_permission("rbac:manage")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoleRead:
     return _role_read(session, _role_or_404(session, role_id))
 
@@ -104,7 +104,7 @@ def update_role(
     role_id: UUID,
     payload: RoleUpdate,
     actor: User = Depends(require_permission("rbac:manage")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoleRead:
     role = _role_or_404(session, role_id)
     if role.name.casefold() == "admin" and payload.name != role.name:
@@ -139,7 +139,7 @@ def grant_role_permission(
     role_id: UUID,
     payload: PermissionAssignment,
     actor: User = Depends(require_permission("rbac:manage")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoleMutationResult:
     role = _role_or_404(session, role_id)
     permission = session.scalar(select(Permission).where(Permission.code == payload.permission_code))
@@ -167,7 +167,7 @@ def revoke_role_permission(
     role_id: UUID,
     payload: PermissionAssignment,
     actor: User = Depends(require_permission("rbac:manage")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoleMutationResult:
     role = _role_or_404(session, role_id)
     permission = session.scalar(select(Permission).where(Permission.code == payload.permission_code))
@@ -195,7 +195,7 @@ def revoke_role_permission(
 def list_user_roles(
     user_id: UUID,
     _: User = Depends(require_permission("rbac:manage")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> UserRolesRead:
     _user_or_404(session, user_id)
     rows = session.execute(
@@ -213,7 +213,7 @@ def assign_user_role(
     user_id: UUID,
     payload: UserRoleAssignment,
     actor: User = Depends(require_permission("rbac:manage")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoleMutationResult:
     user = _user_or_404(session, user_id)
     role = _role_or_404(session, payload.role_id)
@@ -237,7 +237,7 @@ def remove_user_role(
     user_id: UUID,
     role_id: UUID,
     actor: User = Depends(require_permission("rbac:manage")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoleMutationResult:
     user = _user_or_404(session, user_id)
     role = _role_or_404(session, role_id)

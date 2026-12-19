@@ -49,7 +49,7 @@ def _audit(
 def create_customer(
     payload: CustomerCreate,
     administrator: User = Depends(require_permission("customers:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> CustomerRead:
     customer = Customer(**payload.model_dump())
     try:
@@ -71,7 +71,7 @@ def create_customer(
 @router.get("", response_model=list[CustomerRead])
 def list_customers(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     is_active: bool | None = None,
     q: str | None = Query(default=None, min_length=1, max_length=100),
     limit: int = Query(default=50, ge=1, le=100),
@@ -99,7 +99,7 @@ def list_customers(
 def get_customer(
     customer_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> CustomerRead:
     customer = session.get(Customer, customer_id)
     if customer is None:
@@ -112,7 +112,7 @@ def update_customer(
     customer_id: UUID,
     payload: CustomerUpdate,
     administrator: User = Depends(require_permission("customers:update")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> CustomerRead:
     customer = session.scalar(
         select(Customer).where(Customer.id == customer_id).with_for_update()
@@ -160,7 +160,7 @@ def _deactivate_customer(
 def deactivate_customer(
     customer_id: UUID,
     administrator: User = Depends(require_permission("customers:deactivate")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> CustomerRead:
     customer = _deactivate_customer(session, administrator, customer_id)
     return CustomerRead.model_validate(customer)
@@ -170,7 +170,7 @@ def deactivate_customer(
 def delete_customer(
     customer_id: UUID,
     administrator: User = Depends(require_permission("customers:deactivate")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> Response:
     """DELETE is a soft delete: retain the customer and audit history."""
     _deactivate_customer(session, administrator, customer_id)

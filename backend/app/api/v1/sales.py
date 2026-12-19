@@ -155,7 +155,7 @@ def _require_sales_order_permission(session: Session, user: User, code: str) -> 
 def create_quotation(
     payload: QuotationCreate,
     administrator: User = Depends(require_permission("quotations:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> QuotationRead:
     _validate_quote_references(session, payload.customer_id, payload.lines)
     total = sum((_line_total(line) for line in payload.lines), Decimal("0.00"))
@@ -189,7 +189,7 @@ def create_quotation(
 @quotations_router.get("", response_model=list[QuotationRead])
 def list_quotations(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     customer_id: UUID | None = None,
     quote_status: QuotationStatus | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=100),
@@ -212,7 +212,7 @@ def list_quotations(
 def get_quotation(
     quotation_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> QuotationRead:
     quotation = session.scalar(
         select(Quotation)
@@ -229,7 +229,7 @@ def update_quotation(
     quotation_id: UUID,
     payload: QuotationUpdate,
     administrator: User = Depends(require_permission("quotations:update")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> QuotationRead:
     quotation = session.scalar(
         select(Quotation)
@@ -285,7 +285,7 @@ def update_quotation_status(
     quotation_id: UUID,
     payload: QuotationStatusUpdate,
     administrator: User = Depends(require_permission("quotations:change_status")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> QuotationRead:
     quotation = session.scalar(
         select(Quotation)
@@ -330,7 +330,7 @@ def convert_quotation(
     quotation_id: UUID,
     _quotation_operator: User = Depends(require_permission("quotations:convert")),
     administrator: User = Depends(require_permission("sales_orders:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SalesOrderRead:
     quotation = session.scalar(
         select(Quotation)
@@ -402,7 +402,7 @@ def convert_quotation(
 @sales_orders_router.get("", response_model=list[SalesOrderRead])
 def list_sales_orders(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     customer_id: UUID | None = None,
     order_status: SalesOrderStatus | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=100),
@@ -425,7 +425,7 @@ def list_sales_orders(
 def get_sales_order(
     sales_order_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SalesOrderRead:
     sales_order = session.scalar(
         select(SalesOrder)
@@ -442,7 +442,7 @@ def update_sales_order_status(
     sales_order_id: UUID,
     payload: SalesOrderStatusUpdate,
     administrator: User = Depends(require_permission("sales_orders:change_status")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SalesOrderRead:
     sales_order = session.scalar(
         select(SalesOrder)
@@ -487,7 +487,7 @@ def update_sales_order_status(
 def fulfil_sales_order_endpoint(
     sales_order_id: UUID,
     administrator: User = Depends(require_permission("sales_orders:fulfil")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SalesOrderRead:
     order = fulfil_sales_order(session, actor=administrator, sales_order_id=sales_order_id)
     return SalesOrderRead.model_validate(order)
@@ -497,7 +497,7 @@ def fulfil_sales_order_endpoint(
 def cancel_sales_order_endpoint(
     sales_order_id: UUID,
     administrator: User = Depends(require_permission("sales_orders:cancel")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SalesOrderRead:
     order = cancel_sales_order(session, actor=administrator, sales_order_id=sales_order_id)
     return SalesOrderRead.model_validate(order)

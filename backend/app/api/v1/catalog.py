@@ -82,7 +82,7 @@ def _delete_with_conflict(session: Session, record: object) -> None:
 @categories_router.get("", response_model=list[ProductCategoryRead])
 def list_categories(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> list[ProductCategoryRead]:
     return [
         ProductCategoryRead.model_validate(row)
@@ -94,7 +94,7 @@ def list_categories(
 def get_category(
     category_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> ProductCategoryRead:
     category = session.get(ProductCategory, category_id)
     if category is None:
@@ -106,7 +106,7 @@ def get_category(
 def create_category(
     payload: ProductCategoryCreate,
     administrator: User = Depends(require_permission("product_categories:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> ProductCategoryRead:
     category = ProductCategory(**payload.model_dump())
     _write_with_conflict(session, category)
@@ -126,7 +126,7 @@ def update_category(
     category_id: UUID,
     payload: ProductCategoryCreate,
     administrator: User = Depends(require_permission("product_categories:update")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> ProductCategoryRead:
     category = session.get(ProductCategory, category_id)
     if category is None:
@@ -156,7 +156,7 @@ def update_category(
 def delete_category(
     category_id: UUID,
     administrator: User = Depends(require_permission("product_categories:delete")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> None:
     category = session.get(ProductCategory, category_id)
     if category is None:
@@ -174,7 +174,7 @@ def delete_category(
 @units_router.get("", response_model=list[UnitOfMeasureRead])
 def list_units(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> list[UnitOfMeasureRead]:
     return [
         UnitOfMeasureRead.model_validate(row)
@@ -186,7 +186,7 @@ def list_units(
 def get_unit(
     unit_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> UnitOfMeasureRead:
     unit = session.get(UnitOfMeasure, unit_id)
     if unit is None:
@@ -198,7 +198,7 @@ def get_unit(
 def create_unit(
     payload: UnitOfMeasureCreate,
     administrator: User = Depends(require_permission("units:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> UnitOfMeasureRead:
     unit = UnitOfMeasure(**payload.model_dump())
     _write_with_conflict(session, unit)
@@ -218,7 +218,7 @@ def update_unit(
     unit_id: UUID,
     payload: UnitOfMeasureCreate,
     administrator: User = Depends(require_permission("units:update")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> UnitOfMeasureRead:
     unit = session.get(UnitOfMeasure, unit_id)
     if unit is None:
@@ -248,7 +248,7 @@ def update_unit(
 def delete_unit(
     unit_id: UUID,
     administrator: User = Depends(require_permission("units:delete")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> None:
     unit = session.get(UnitOfMeasure, unit_id)
     if unit is None:
@@ -266,7 +266,7 @@ def delete_unit(
 @products_router.get("", response_model=list[ProductRead])
 def list_products(
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     category_id: UUID | None = None,
     product_type: ProductType | None = None,
     is_active: bool | None = None,
@@ -292,7 +292,7 @@ def list_products(
 def get_product(
     product_id: UUID,
     _principal=Depends(get_current_principal),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> ProductRead:
     product = session.get(Product, product_id)
     if product is None:
@@ -313,7 +313,7 @@ def _validate_product_references(
 def create_product(
     payload: ProductCreate,
     administrator: User = Depends(require_permission("products:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> ProductRead:
     _validate_product_references(session, payload.category_id, payload.unit_id)
     product = Product(**payload.model_dump())
@@ -337,7 +337,7 @@ def update_product(
     product_id: UUID,
     payload: ProductCreate,
     administrator: User = Depends(require_permission("products:update")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> ProductRead:
     product = session.scalar(
         select(Product).where(Product.id == product_id).with_for_update()
@@ -425,7 +425,7 @@ def update_product(
 def delete_product(
     product_id: UUID,
     administrator: User = Depends(require_permission("products:delete")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> None:
     product = session.scalar(
         select(Product).where(Product.id == product_id).with_for_update()

@@ -35,7 +35,7 @@ def _unauthorized() -> HTTPException:
 
 def get_current_principal(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AuthenticatedPrincipal:
     """Validate a bearer token and confirm its user and revocation state."""
     if credentials is None:
@@ -60,7 +60,7 @@ def get_current_principal(
     if session.get(RevokedToken, token_id) is not None:
         raise _unauthorized()
     user = session.get(User, user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or claims.get("ver") != user.token_version:
         raise _unauthorized()
     return AuthenticatedPrincipal(user, token_id, expires_at)
 
@@ -70,7 +70,7 @@ def require_permission(permission_code: str) -> Callable[..., User]:
 
     def permission_dependency(
         principal: AuthenticatedPrincipal = Depends(get_current_principal),
-        session: Session = Depends(get_db_session),
+        session: Session = Depends(get_db_session, scope="function"),
     ) -> User:
         permission = session.scalar(
             select(Permission.code)

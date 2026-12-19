@@ -1,13 +1,12 @@
 """Role and permission management request and response schemas."""
 
 import re
-from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-_PERMISSION_CODE = re.compile(r"^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$")
+_PERMISSION_CODE = re.compile(r"^[a-z][a-z0-9_]*(:[a-z][a-z0-9_]*){1,2}$")
 
 
 class RoleCreate(BaseModel):

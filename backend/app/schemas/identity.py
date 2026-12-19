@@ -41,3 +41,14 @@ class AccessTokenResponse(BaseModel):
 
 class LogoutResponse(BaseModel):
     status: Literal["logged_out"] = "logged_out"
+
+
+class PasswordChangeRequest(BaseModel):
+    """Self-service password change; the current password is always required."""
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class PasswordChangeResponse(BaseModel):
+    status: Literal["password_changed"] = "password_changed"

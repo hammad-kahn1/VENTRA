@@ -33,7 +33,7 @@ payments_router = APIRouter()
 @invoices_router.get("", response_model=list[InvoiceRead])
 def list_invoices(
     _principal: User = Depends(require_permission("invoices:read")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     customer_id: UUID | None = None,
     invoice_status: InvoiceStatus | None = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=100),
@@ -61,7 +61,7 @@ def create_invoice_from_sales_order(
     sales_order_id: UUID,
     payload: InvoiceGenerate,
     actor: User = Depends(require_permission("invoices:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> InvoiceRead:
     invoice = generate_invoice(
         session, actor=actor, sales_order_id=sales_order_id, payload=payload
@@ -73,7 +73,7 @@ def create_invoice_from_sales_order(
 def get_invoice(
     invoice_id: UUID,
     _principal: User = Depends(require_permission("invoices:read")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> InvoiceRead:
     invoice = session.scalar(
         select(CustomerInvoice)
@@ -89,7 +89,7 @@ def get_invoice(
 def issue_invoice_endpoint(
     invoice_id: UUID,
     actor: User = Depends(require_permission("invoices:issue")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> InvoiceRead:
     return invoice_read(issue_invoice(session, actor=actor, invoice_id=invoice_id))
 
@@ -98,7 +98,7 @@ def issue_invoice_endpoint(
 def cancel_invoice_endpoint(
     invoice_id: UUID,
     actor: User = Depends(require_permission("invoices:cancel")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> InvoiceRead:
     return invoice_read(cancel_invoice(session, actor=actor, invoice_id=invoice_id))
 
@@ -107,7 +107,7 @@ def cancel_invoice_endpoint(
 def list_invoice_payments(
     invoice_id: UUID,
     _principal: User = Depends(require_permission("payments:read")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> list[PaymentRead]:
@@ -137,7 +137,7 @@ def create_invoice_payment(
         str, Header(alias="Idempotency-Key", min_length=8, max_length=128)
     ],
     actor: User = Depends(require_permission("payments:create")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> PaymentRead:
     payment, replayed = record_payment(
         session,
@@ -154,7 +154,7 @@ def create_invoice_payment(
 @payments_router.get("", response_model=list[PaymentRead])
 def list_payments(
     _principal: User = Depends(require_permission("payments:read")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     invoice_id: UUID | None = None,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -174,7 +174,7 @@ def list_payments(
 def get_payment(
     payment_id: UUID,
     _principal: User = Depends(require_permission("payments:read")),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> PaymentRead:
     payment = session.get(CustomerPayment, payment_id)
     if payment is None:
