@@ -108,7 +108,10 @@ def test_public_setup_is_closed_once_any_account_exists(auth_client) -> None:
     )
 
     assert status_response.status_code == 200
-    assert status_response.json() == {"setup_required": False}
+    assert status_response.json() == {
+        "setup_required": False,
+        "company_profile_configured": False,
+    }
     assert setup_response.status_code == 409
 
 

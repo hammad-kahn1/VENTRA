@@ -13,6 +13,7 @@ import { useAuth } from "./auth-provider";
 
 interface SetupStatus {
   setup_required: boolean;
+  company_profile_configured: boolean;
 }
 
 interface InitialSetupResponse {
@@ -50,9 +51,11 @@ export function CompanyRegistrationForm() {
   const router = useRouter();
   const { user, isLoading, establishSession } = useAuth();
   const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
+  const [companyConfigured, setCompanyConfigured] = useState<boolean | null>(null);
   const [statusError, setStatusError] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [statusAttempt, setStatusAttempt] = useState(0);
 
   useEffect(() => {
     if (!isLoading && user) router.replace("/dashboard");
@@ -62,15 +65,23 @@ export function CompanyRegistrationForm() {
     let active = true;
     void apiFetch<SetupStatus>("auth/setup-status", { cache: "no-store" })
       .then((status) => {
-        if (active) setSetupRequired(status.setup_required);
+        if (!active) return;
+        setSetupRequired(status.setup_required);
+        setCompanyConfigured(status.company_profile_configured);
+        setStatusError("");
       })
-      .catch(() => {
-        if (active) setStatusError("We couldn’t confirm whether company setup is available. Try again in a moment.");
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setStatusError(
+          cause instanceof ApiError && cause.status === 0
+            ? "VENTRA can’t reach its API. Start the backend and check NEXT_PUBLIC_API_BASE_URL, then try again."
+            : "VENTRA couldn’t check company setup. Check the API and try again.",
+        );
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [statusAttempt]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,8 +129,16 @@ export function CompanyRegistrationForm() {
 
   if (setupRequired === null) {
     return (
-      <div className="py-8 text-center text-sm text-muted-foreground" role="status">
-        {statusError || "Checking company setup…"}
+      <div className="py-8 text-center" role={statusError ? "alert" : "status"}>
+        <p className="text-sm text-muted-foreground">{statusError || "Checking company setup…"}</p>
+        {statusError ? (
+          <Button type="button" variant="outline" className="mt-4" onClick={() => {
+            setStatusError("");
+            setStatusAttempt((attempt) => attempt + 1);
+          }}>
+            Try again
+          </Button>
+        ) : null}
       </div>
     );
   }
@@ -128,8 +147,14 @@ export function CompanyRegistrationForm() {
     return (
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">Company setup</p>
-        <h1 className="mt-2 text-title font-semibold tracking-tight">VENTRA is ready for sign in</h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">Initial company setup has already been completed. Ask your company administrator for an account.</p>
+        <h1 className="mt-2 text-title font-semibold tracking-tight">
+          {companyConfigured ? "VENTRA is ready for sign in" : "Finish company setup"}
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          {companyConfigured
+            ? "Initial company setup has already been completed. Ask your company administrator for an account."
+            : "An administrator account already exists, so public registration is closed. Sign in with that administrator account, then create the company profile in Settings."}
+        </p>
         <Button asChild className="mt-6 w-full"><Link href="/login">Go to sign in</Link></Button>
       </div>
     );
