@@ -170,6 +170,18 @@ stores only an Argon2id hash, serializes concurrent runs with an advisory
 lock, and refuses to run if an administrator already exists. There are no
 default credentials.
 
+If an existing administrator forgets their password, an operator with access
+to the backend environment can reset that account without exposing the new
+password in shell history:
+
+```bash
+python -m app.reset_admin_password --email admin@example.com
+```
+
+The command prompts twice, requires an existing admin account, stores an
+Argon2id hash, writes an audit event, and invalidates all of that account's
+existing sessions. It does not create accounts or change roles.
+
 ## Authentication and RBAC
 
 - `POST /auth/login` returns a short-lived HS256 bearer token carrying `sub`,

@@ -10,11 +10,13 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import get_settings
 from app.core.passwords import verify_password
+from app.models.audit_log import AuditLog
 from app.database.base import Base
 from app.database.session import get_db_session
 from app.main import app
 from app.models.company_profile import CompanyProfile
 from app.models.identity import Permission, Role, RolePermission, User, UserRole
+from app.reset_admin_password import reset_admin_password
 
 
 @pytest.fixture
@@ -151,3 +153,33 @@ def test_setup_requires_a_strong_password_and_does_not_echo_it(setup_client) -> 
     assert response.status_code == 422
     assert response.json() == {"detail": "Request validation failed."}
     assert secret not in response.text
+
+
+def test_operator_admin_password_reset_changes_hash_and_invalidates_sessions(setup_client) -> None:
+    client, factory = setup_client
+    old_password = secrets.token_urlsafe(20)
+    created = client.post("/api/v1/auth/setup", json=setup_payload(password=old_password))
+    assert created.status_code == 201
+    old_token = created.json()["access_token"]
+    old_headers = {"Authorization": f"Bearer {old_token}"}
+    assert client.get("/api/v1/auth/me", headers=old_headers).status_code == 200
+
+    new_password = secrets.token_urlsafe(20)
+    with factory() as session, session.begin():
+        assert reset_admin_password(session, "owner@example.com", new_password)
+
+    assert client.get("/api/v1/auth/me", headers=old_headers).status_code == 401
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "owner@example.com", "password": old_password},
+    ).status_code == 401
+    new_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "owner@example.com", "password": new_password},
+    )
+    assert new_login.status_code == 200
+    with factory() as session:
+        user = session.scalar(select(User).where(User.email == "owner@example.com"))
+        assert user is not None and user.token_version == 1
+        assert verify_password(new_password, user.hashed_password)
+        assert session.scalar(select(AuditLog).where(AuditLog.action == "user.password_reset"))

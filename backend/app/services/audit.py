@@ -22,6 +22,7 @@ _ACTION_ENTITY = {
     "user.deactivated": "user",
     "user.activated": "user",
     "user.password_changed": "user",
+    "user.password_reset": "user",
     "user.notification_preferences_updated": "user",
     "auth.login_throttled": "authentication_attempt",
     "company_profile.created": "company_profile",
@@ -79,6 +80,7 @@ _ACTION_METADATA_KEYS = {
     "user.deactivated": {"changed_fields"},
     "user.activated": {"changed_fields"},
     "user.password_changed": set(),
+    "user.password_reset": {"source"},
     "user.notification_preferences_updated": {"changed_fields"},
     "auth.login_throttled": {"reason"},
     "company_profile.created": {"changed_fields"},
@@ -123,7 +125,12 @@ _ACTION_METADATA_KEYS = {
     "goods_receipt.created": {"changed_fields"},
 }
 _SAFE_METADATA_VALUES = {
-    "source": {"administrator_api", "interactive_bootstrap", "initial_setup"},
+    "source": {
+        "administrator_api",
+        "interactive_bootstrap",
+        "interactive_admin_recovery",
+        "initial_setup",
+    },
     "role": {"admin", "user"},
     "method": {"local"},
     "reason": {"invalid_credentials", "too_many_attempts"},
