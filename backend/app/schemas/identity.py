@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.schemas.company_profile import CompanyProfileCreate, CompanyProfileRead
+
 
 class CredentialsBase(BaseModel):
     email: EmailStr
@@ -52,3 +54,28 @@ class PasswordChangeRequest(BaseModel):
 
 class PasswordChangeResponse(BaseModel):
     status: Literal["password_changed"] = "password_changed"
+
+
+class InitialSetupRequest(BaseModel):
+    """The one-time company and first administrator setup payload."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    company: CompanyProfileCreate
+    administrator_email: EmailStr
+    administrator_password: str = Field(min_length=12, max_length=128)
+
+
+class SetupStatusResponse(BaseModel):
+    setup_required: bool
+    company_profile_configured: bool
+
+
+class InitialSetupResponse(BaseModel):
+    """Company and administrator created by the one-time setup operation."""
+
+    company: CompanyProfileRead
+    administrator: UserRead
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int

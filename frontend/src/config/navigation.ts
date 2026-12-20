@@ -146,7 +146,7 @@ export const navSections: NavSection[] = [
       {
         title: "Settings",
         href: "/settings",
-        description: "Company profile, users, roles and preferences.",
+        description: "Company profile, users, roles and notification preferences.",
       },
     ],
   },

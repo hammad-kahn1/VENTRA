@@ -1,45 +1,29 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
-
-import { FormActions, TextInput } from "@/components/forms";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { toast } from "@/components/ui/sonner";
-import { delay } from "@/lib/api";
-
-import { profileSchema, type ProfileValues } from "../schema";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAuth } from "@/components/shared/auth-provider";
 
 export function ProfileForm() {
-  const { control, handleSubmit, reset, formState } = useForm<ProfileValues>({
-    resolver: zodResolver(profileSchema),
-    defaultValues: { fullName: "Alex Morgan", email: "alex.morgan@ventra.app", jobTitle: "Operations Director" },
-  });
-
-  async function onSubmit(values: ProfileValues) {
-    await delay(800);
-    reset(values);
-    toast.success("Profile updated");
-  }
-
+  const { user } = useAuth();
   return (
     <Card>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        <CardHeader>
-          <div>
-            <CardTitle>My profile</CardTitle>
-            <CardDescription>Your name and contact details inside VENTRA.</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-5 md:grid-cols-2">
-          <TextInput control={control} name="fullName" label="Full name" required autoComplete="name" />
-          <TextInput control={control} name="email" label="Email" type="email" required autoComplete="email" />
-          <TextInput control={control} name="jobTitle" label="Job title" autoComplete="organization-title" />
-        </CardContent>
-        <CardFooter className="justify-end">
-          <FormActions submitLabel="Save profile" isSubmitting={formState.isSubmitting} submitDisabled={!formState.isDirty} />
-        </CardFooter>
-      </form>
+      <CardHeader>
+        <div>
+          <CardTitle>My account</CardTitle>
+          <CardDescription>Account details returned by VENTRA authentication.</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Work email</p>
+          <p className="mt-1 text-sm font-medium">{user?.email ?? "—"}</p>
+        </div>
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Account status</p>
+          <p className="mt-1 text-sm font-medium">{user?.is_active ? "Active" : "Inactive"}</p>
+        </div>
+        <p className="text-xs text-muted-foreground sm:col-span-2">Contact your company administrator if you need to change your account email.</p>
+      </CardContent>
     </Card>
   );
 }

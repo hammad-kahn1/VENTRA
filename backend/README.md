@@ -119,7 +119,7 @@ with a message that never includes secret values.
 ## Database and migrations
 
 Database access is lazy: importing or starting the API does not connect.
-The migration history is linear. The current head is **`20261219_17`**:
+The migration history is linear. The current head is **`20261220_18`**:
 
 | Revision | Purpose |
 | --- | --- |
@@ -130,6 +130,7 @@ The migration history is linear. The current head is **`20261219_17`**:
 | `20261219_15` | Report permissions and product reorder levels |
 | `20261219_16` | `users.token_version` and `users:read` / `users:manage` permissions |
 | `20261219_17` | Fixes the invoice and supplier-bill integrity trigger functions (see below) |
+| `20261220_18` | Adds per-account email and in-app notification preferences |
 
 The repository head says nothing about which revision any particular database
 is at. Check before changing anything:
@@ -224,6 +225,8 @@ given in brackets; "auth" means any authenticated user.
 **Auth and users**
 - `POST /auth/login`, `POST /auth/logout` [auth],
   `POST /auth/change-password` [auth], `GET /auth/me` [users:read:self]
+- `GET/PUT /notifications/preferences` [auth]: read or update only the
+  authenticated account's email and in-app channel choices
 - `POST /users` [users:create]; `GET /users`, `GET /users/{id}` [users:read]
 - `POST /users/{id}/deactivate`, `POST /users/{id}/activate` [users:manage]
 

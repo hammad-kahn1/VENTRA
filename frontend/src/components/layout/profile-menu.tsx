@@ -14,30 +14,31 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/sonner";
-
-// Replaced by the signed-in user once authentication lands (Milestone 2).
-const demoUser = { name: "Alex Morgan", email: "alex.morgan@ventra.app", role: "Administrator" };
+import { useAuth } from "@/components/shared/auth-provider";
 
 export function ProfileMenu() {
   const router = useRouter();
+  const { user, signOut } = useAuth();
+  const email = user?.email ?? "";
+  const displayName = email.split("@")[0] || "VENTRA user";
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         className="flex items-center gap-2 rounded-md p-1 transition-colors hover:bg-neutral-soft sm:pr-2"
-        aria-label={`Account menu for ${demoUser.name}`}
+        aria-label={`Account menu for ${displayName}`}
       >
-        <Avatar name={demoUser.name} />
+        <Avatar name={displayName} />
         <span className="hidden text-left leading-tight md:block">
-          <span className="block text-sm font-medium text-foreground">{demoUser.name}</span>
-          <span className="block text-xs text-muted-foreground">{demoUser.role}</span>
+          <span className="block text-sm font-medium text-foreground">{displayName}</span>
+          <span className="block text-xs text-muted-foreground">{email}</span>
         </span>
         <ChevronDown className="hidden size-4 text-muted-foreground md:block" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-60">
         <DropdownMenuLabel>
-          <p className="font-medium">{demoUser.name}</p>
-          <p className="truncate text-xs font-normal text-muted-foreground">{demoUser.email}</p>
+          <p className="font-medium">{displayName}</p>
+          <p className="truncate text-xs font-normal text-muted-foreground">{email}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
@@ -58,7 +59,12 @@ export function ProfileMenu() {
           <LifeBuoy aria-hidden /> Help & support
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem destructive onSelect={() => router.push("/login")}>
+        <DropdownMenuItem
+          destructive
+          onSelect={() => {
+            void signOut().catch(() => undefined).finally(() => router.replace("/login"));
+          }}
+        >
           <LogOut aria-hidden /> Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>

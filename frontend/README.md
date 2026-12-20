@@ -3,10 +3,11 @@
 Web client for **VENTRA — Enterprise, Simplified.** It is built with Next.js
 (App Router) and TypeScript and talks to the FastAPI backend in `../backend`.
 
-Milestone 1 (Foundation) is complete: the design system, the app shell, and the
-shared components every module builds on. Dashboard, CRM and Settings run on
-demo data. The other modules show what they will do and arrive in later
-milestones.
+VENTRA includes a public homepage, one-time company setup, API-backed sign-in,
+and a protected dashboard. The initial setup creates one company profile and
+the first administrator. Company administrators can create employee accounts
+and assign existing backend roles from Settings. ERP business modules remain
+separate work and must be connected to their APIs before operational use.
 
 ## Stack
 
@@ -29,10 +30,14 @@ Requires Node.js 20.9 or later.
 
 ```bash
 cd frontend
-cp .env.example .env.local   # optional; demo data works without a backend
+cp .env.example .env.local
 npm install
 npm run dev                  # http://localhost:3000
 ```
+
+The backend must be running with its database migrations applied. Configure
+`NEXT_PUBLIC_API_BASE_URL` to the API origin, and configure the matching browser
+origin in the backend's `CORS_ALLOWED_ORIGINS`.
 
 | Script | Purpose |
 | --- | --- |
@@ -47,18 +52,21 @@ npm run dev                  # http://localhost:3000
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8000/api/v1` | API base URL, including the version prefix |
-| `NEXT_PUBLIC_USE_MOCK_API` | `true` | Use bundled demo data instead of the API |
-
 When you point the app at a real backend, add its origin to the backend's
 `CORS_ALLOWED_ORIGINS`.
 
-### Previewing states
+### Authentication and setup
 
-Every data screen handles loading, empty and error states. Add a query
-parameter to any demo page to see them:
-
-- `?demo=empty`: every list and chart returns no data.
-- `?demo=error`: every request fails, and you can retry.
+- `/` is the public VENTRA homepage.
+- `/register` is available only while the backend reports that no company and
+  no user account have been created. The backend enforces this on submission,
+  so hiding or changing the form cannot reopen setup.
+- `/login` authenticates against the backend and stores its short-lived bearer
+  token for the current browser tab. Signing out revokes the token server-side.
+- Dashboard routes validate the token against `/auth/me` before rendering.
+- Settings > Users & roles uses the existing user and RBAC APIs.
+- Settings > Notifications saves per-account email and in-app preferences.
+  Alert delivery remains unconfigured until a notification service is connected.
 
 ## Project structure
 
@@ -67,7 +75,7 @@ frontend/
   public/{images,logos,icons}
   src/
     app/
-      (auth)/          login, forgot-password, reset-password (Milestone 2)
+      (auth)/          login, register, forgot-password, reset-password
       (dashboard)/     layout.tsx (AppShell) + one folder per module
     components/        shared across modules
       ui/              primitives: button, input, select, dialog, sheet, menu, tabs, table…
@@ -148,7 +156,6 @@ so a dark theme only needs a second set of variables under `.dark`.
 
 ## Roadmap
 
-- **Milestone 2:** sign in, forgot password and reset password screens,
-  connected to `/api/v1/auth`, with session handling and protected routes.
-- Later milestones connect each module to the API: Inventory, Sales and
-  Purchasing, Accounting and Finance, Reports, HR and Projects.
+Password recovery and ERP business modules will be connected in later
+milestones. The unimplemented module routes show placeholders instead of
+sample company records.

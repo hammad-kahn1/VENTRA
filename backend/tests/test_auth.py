@@ -94,6 +94,64 @@ def test_login_and_profile_do_not_expose_password_hash(auth_client) -> None:
     assert "password" not in response.json()
 
 
+def test_public_setup_is_closed_once_any_account_exists(auth_client) -> None:
+    client, _, _, _ = auth_client
+
+    status_response = client.get("/api/v1/auth/setup-status")
+    setup_response = client.post(
+        "/api/v1/auth/setup",
+        json={
+            "company": {"company_name": "Another Company"},
+            "administrator_email": "public-admin@example.com",
+            "administrator_password": secrets.token_urlsafe(20),
+        },
+    )
+
+    assert status_response.status_code == 200
+    assert status_response.json() == {"setup_required": False}
+    assert setup_response.status_code == 409
+
+
+def test_notification_preferences_are_authenticated_and_scoped_to_each_account(auth_client) -> None:
+    client, _, _, admin_password = auth_client
+    anonymous = client.get("/api/v1/notifications/preferences")
+    assert anonymous.status_code == 401
+
+    admin_token = login(client, "admin@example.com", admin_password)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    defaults = client.get("/api/v1/notifications/preferences", headers=admin_headers)
+    assert defaults.status_code == 200
+    assert defaults.json()["email_enabled"] is False
+    assert defaults.json()["in_app_enabled"] is True
+    assert defaults.json()["updated_at"] is None
+
+    saved = client.put(
+        "/api/v1/notifications/preferences",
+        headers=admin_headers,
+        json={"email_enabled": True, "in_app_enabled": False},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["email_enabled"] is True
+    assert saved.json()["in_app_enabled"] is False
+    assert saved.json()["updated_at"] is not None
+
+    member_password = secrets.token_urlsafe(24)
+    created = client.post(
+        "/api/v1/users",
+        headers=admin_headers,
+        json={"email": "preferences-member@example.com", "password": member_password},
+    )
+    assert created.status_code == 201
+    member_token = login(client, "preferences-member@example.com", member_password)
+    member_preferences = client.get(
+        "/api/v1/notifications/preferences",
+        headers={"Authorization": f"Bearer {member_token}"},
+    )
+    assert member_preferences.status_code == 200
+    assert member_preferences.json()["email_enabled"] is False
+    assert member_preferences.json()["in_app_enabled"] is True
+
+
 def test_admin_can_create_user_with_only_a_password_hash(auth_client) -> None:
     client, factory, _, admin_password = auth_client
     token = login(client, "admin@example.com", admin_password)

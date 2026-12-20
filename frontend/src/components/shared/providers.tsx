@@ -7,6 +7,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { createQueryClient } from "@/lib/api";
 
+import { AuthProvider } from "./auth-provider";
+
 export function Providers({ children }: { children: React.ReactNode }) {
   // One client per browser session; useState keeps it stable across renders.
   const [queryClient] = React.useState(createQueryClient);
@@ -14,8 +16,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={300}>
-        {children}
-        <Toaster />
+        <AuthProvider>
+          {children}
+          <Toaster />
+        </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

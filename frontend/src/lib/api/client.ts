@@ -1,5 +1,7 @@
 import { siteConfig } from "@/config/site";
 
+import { getAccessToken } from "@/lib/auth/session";
+
 /** An HTTP or network failure with a message that is safe to show to users. */
 export class ApiError extends Error {
   constructor(
@@ -48,9 +50,10 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   try {
     response = await fetch(buildUrl(path, query), {
       ...init,
-      credentials: "include",
+      credentials: "omit",
       headers: {
         Accept: "application/json",
+        ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...headers,
       },

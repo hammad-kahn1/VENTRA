@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
-import { AuthPlaceholder } from "@/components/shared/auth-placeholder";
+import { LoginForm } from "@/components/shared/login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default function LoginPage() {
-  return <AuthPlaceholder title="Sign in" description="Sign in to your VENTRA workspace." />;
+  return <LoginForm />;
 }

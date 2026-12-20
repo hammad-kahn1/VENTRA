@@ -4,7 +4,8 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth import AuthenticatedPrincipal, get_current_principal, require_permission
@@ -13,18 +14,141 @@ from app.core.passwords import dummy_password_hash, hash_password, verify_passwo
 from app.core.rate_limit import login_throttle
 from app.core.tokens import TokenConfigurationError, create_access_token
 from app.database.session import get_db_session
-from app.models.identity import RevokedToken, User
+from app.models.company_profile import CompanyProfile
+from app.models.identity import RevokedToken, Role, User, UserRole
+from app.schemas.company_profile import CompanyProfileRead
 from app.schemas.identity import (
     AccessTokenResponse,
+    InitialSetupRequest,
+    InitialSetupResponse,
     LoginRequest,
     LogoutResponse,
     PasswordChangeRequest,
     PasswordChangeResponse,
+    SetupStatusResponse,
     UserRead,
 )
 from app.services.audit import record_audit_event
 
 router = APIRouter()
+_INITIAL_SETUP_LOCK_ID = 0x56454E545241
+
+
+def _initial_setup_is_required(session: Session) -> bool:
+    """Close public setup once either the company or any account exists."""
+    company_exists = session.get(CompanyProfile, 1) is not None
+    user_exists = session.scalar(select(User.id).limit(1)) is not None
+    return not company_exists and not user_exists
+
+
+@router.get("/setup-status", response_model=SetupStatusResponse)
+def setup_status(
+    session: Session = Depends(get_db_session, scope="function"),
+) -> SetupStatusResponse:
+    """Expose whether the single-company installation still needs first-run setup."""
+    company_configured = session.get(CompanyProfile, 1) is not None
+    return SetupStatusResponse(
+        setup_required=_initial_setup_is_required(session),
+        company_profile_configured=company_configured,
+    )
+
+
+@router.post(
+    "/setup",
+    response_model=InitialSetupResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        409: {"description": "Initial setup has already been completed."},
+        503: {"description": "Identity or token signing is not configured."},
+    },
+)
+def initial_setup(
+    payload: InitialSetupRequest,
+    session: Session = Depends(get_db_session, scope="function"),
+) -> InitialSetupResponse:
+    """Create the one company and its first administrator in one guarded transaction."""
+    # Share the bootstrap lock with the existing command-line administrator setup.
+    # The fixed profile key is also a database-enforced final guard against races.
+    if session.get_bind().dialect.name == "postgresql":
+        session.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_id)"),
+            {"lock_id": _INITIAL_SETUP_LOCK_ID},
+        )
+
+    admin_role = session.scalar(
+        select(Role).where(Role.name == "admin").with_for_update()
+    )
+    if admin_role is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity setup is not configured.",
+        )
+    if not _initial_setup_is_required(session):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Initial setup has already been completed.",
+        )
+
+    email = str(payload.administrator_email).strip().casefold()
+    if session.scalar(select(User.id).where(User.email == email)) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Initial setup has already been completed.",
+        )
+
+    company = CompanyProfile(id=1, **payload.company.model_dump(mode="json"))
+    administrator = User(email=email, hashed_password=hash_password(payload.administrator_password))
+    try:
+        # Roll back all three records if another request wins the singleton insert.
+        with session.begin_nested():
+            session.add_all([company, administrator])
+            session.flush()
+            session.add(UserRole(user_id=administrator.id, role_id=admin_role.id))
+            session.flush()
+    except IntegrityError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Initial setup has already been completed.",
+        ) from exc
+
+    record_audit_event(
+        session,
+        actor_id=None,
+        action="company_profile.created",
+        entity_type="company_profile",
+        entity_id="1",
+        metadata={"changed_fields": list(payload.company.model_fields_set)},
+    )
+    record_audit_event(
+        session,
+        actor_id=administrator.id,
+        action="user.created",
+        entity_type="user",
+        entity_id=administrator.id,
+        metadata={"source": "initial_setup"},
+    )
+    record_audit_event(
+        session,
+        actor_id=administrator.id,
+        action="user.role_assigned",
+        entity_type="user",
+        entity_id=administrator.id,
+        metadata={"role": "admin", "source": "initial_setup"},
+    )
+    try:
+        token = create_access_token(administrator.id, administrator.token_version)
+    except TokenConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is not configured.",
+        ) from exc
+
+    return InitialSetupResponse(
+        company=CompanyProfileRead.model_validate(company),
+        administrator=UserRead.model_validate(administrator),
+        access_token=token.token,
+        expires_in=token.expires_in,
+    )
 
 
 def _purge_expired_revocations(session: Session) -> None:

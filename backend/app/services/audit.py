@@ -22,6 +22,7 @@ _ACTION_ENTITY = {
     "user.deactivated": "user",
     "user.activated": "user",
     "user.password_changed": "user",
+    "user.notification_preferences_updated": "user",
     "auth.login_throttled": "authentication_attempt",
     "company_profile.created": "company_profile",
     "company_profile.updated": "company_profile",
@@ -78,6 +79,7 @@ _ACTION_METADATA_KEYS = {
     "user.deactivated": {"changed_fields"},
     "user.activated": {"changed_fields"},
     "user.password_changed": set(),
+    "user.notification_preferences_updated": {"changed_fields"},
     "auth.login_throttled": {"reason"},
     "company_profile.created": {"changed_fields"},
     "company_profile.updated": {"changed_fields"},
@@ -121,7 +123,7 @@ _ACTION_METADATA_KEYS = {
     "goods_receipt.created": {"changed_fields"},
 }
 _SAFE_METADATA_VALUES = {
-    "source": {"administrator_api", "interactive_bootstrap"},
+    "source": {"administrator_api", "interactive_bootstrap", "initial_setup"},
     "role": {"admin", "user"},
     "method": {"local"},
     "reason": {"invalid_credentials", "too_many_attempts"},
@@ -255,6 +257,7 @@ _PURCHASING_FIELDS = {
     "receipt_lines",
 }
 _RBAC_FIELDS = {"name", "description", "roles", "is_active"}
+_USER_SETTINGS_FIELDS = {"email_enabled", "in_app_enabled"}
 _FINANCIAL_FIELDS = {
     "invoice_date",
     "due_date",
@@ -287,6 +290,7 @@ def _validated_metadata(action: str, metadata: Mapping[str, Any] | None) -> dict
                 | _SALES_FIELDS
                 | _PURCHASING_FIELDS
                 | _RBAC_FIELDS
+                | _USER_SETTINGS_FIELDS
                 | _FINANCIAL_FIELDS
             )
             if any(not isinstance(field, str) or field not in allowed_fields for field in fields):

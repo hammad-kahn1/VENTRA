@@ -5,11 +5,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { Tabs } from "@/components/navigation/tabs";
-import { EmptyState } from "@/components/shared/empty-state";
 import { Card } from "@/components/ui/card";
 
 import { CompanyProfileForm } from "./company-profile-form";
+import { NotificationPreferencesForm } from "./notification-preferences-form";
 import { ProfileForm } from "./profile-form";
+import { UsersManagement } from "./users-management";
 
 const TABS = ["company", "profile", "users", "notifications"] as const;
 type SettingsTab = (typeof TABS)[number];
@@ -33,7 +34,7 @@ export function SettingsView() {
     <>
       <PageHeader
         title="Settings"
-        description="Company profile, users, roles and preferences."
+        description="Company profile, employee accounts, roles and notification preferences."
         breadcrumbs={[{ label: "Home", href: "/dashboard" }, { label: "Settings" }]}
       />
       <Tabs
@@ -47,29 +48,13 @@ export function SettingsView() {
             value: "users",
             label: "Users & roles",
             icon: ShieldCheck,
-            content: (
-              <Card>
-                <EmptyState
-                  icon={ShieldCheck}
-                  title="User and role management arrives with sign-in"
-                  description="Invite teammates and assign roles once authentication is connected in Milestone 2."
-                />
-              </Card>
-            ),
+            content: <Card><UsersManagement /></Card>,
           },
           {
             value: "notifications",
             label: "Notifications",
             icon: Bell,
-            content: (
-              <Card>
-                <EmptyState
-                  icon={Bell}
-                  title="Notification preferences are coming soon"
-                  description="You'll choose which alerts reach you by email and in the app."
-                />
-              </Card>
-            ),
+            content: <NotificationPreferencesForm />,
           },
         ]}
       />
