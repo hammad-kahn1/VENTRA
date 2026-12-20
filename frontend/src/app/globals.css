@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+/* A `.dark` class on <html> will switch themes once dark tokens are added. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * VENTRA design tokens — light theme.
+ * Brand palette: #0E0E0E ink · #2A2522 charcoal · #5A3E2B brown · #C8843F copper
+ *                #9A948C stone · #F7F3EA linen · #F5F1C9 / #F3EDC8 cream
+ * Components use the semantic names below, never raw hex values, so a dark
+ * theme only needs a second set of these variables.
+ */
+:root {
+  --radius: 0.625rem; /* 10px */
+
+  /* Surfaces */
+  --background: #f7f3ea;
+  --foreground: #0e0e0e;
+  --card: #ffffff;
+  --card-foreground: #0e0e0e;
+  --popover: #ffffff;
+  --popover-foreground: #0e0e0e;
+
+  /* Brand */
+  --primary: #5a3e2b;
+  --primary-hover: #2a2522;
+  --primary-foreground: #f7f3ea;
+  --accent: #c8843f;
+  --accent-foreground: #0e0e0e;
+  --secondary: #f3edc8;
+  --secondary-foreground: #2a2522;
+  --highlight: #f5f1c9;
+
+  /* Neutrals */
+  --muted: #f7f3ea;
+  --muted-foreground: #686259; /* charcoal × stone: 6:1 on white, 5.4:1 on linen */
+  --subtle: #9a948c;
+  --border: #e5dfd3;
+  --input: #9a948c;
+  --ring: #5a3e2b;
+
+  /* Status (paired text/background, each ≥ 4.5:1) */
+  --success: #2f6b45;
+  --success-soft: #e5f0e8;
+  --warning: #8a5a1f;
+  --warning-soft: #f5f1c9;
+  --danger: #b3261e;
+  --danger-soft: #fbe9e7;
+  --danger-foreground: #ffffff;
+  --info: #2a5db0;
+  --info-soft: #e8eefa;
+  --neutral: #2a2522;
+  --neutral-soft: #efeae0;
+
+  /* Sidebar */
+  --sidebar: #2a2522;
+  --sidebar-strong: #0e0e0e;
+  --sidebar-foreground: #f7f3ea;
+  --sidebar-muted: #9a948c;
+  --sidebar-hover: rgb(247 243 234 / 0.07);
+  --sidebar-active: rgb(200 132 63 / 0.18);
+  --sidebar-active-foreground: #f5f1c9;
+  --sidebar-border: rgb(247 243 234 / 0.08);
+  --sidebar-ring: #c8843f;
+
+  /* Charts: copper leads, then validated companions (CVD-safe in this order) */
+  --chart-1: #c8843f;
+  --chart-2: #257de0;
+  --chart-3: #00b894;
+  --chart-4: #6a4ce2;
+  --chart-grid: #ebe6dc;
+  --chart-axis: #686259;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 2px); /* 8px  */
+  --radius-md: var(--radius); /* 10px */
+  --radius-lg: calc(var(--radius) + 2px); /* 12px */
+  --radius-xl: calc(var(--radius) + 6px); /* 16px */
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-highlight: var(--highlight);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle: var(--subtle);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-neutral: var(--neutral);
+  --color-neutral-soft: var(--neutral-soft);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-strong: var(--sidebar-strong);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+
+  /* Type scale: consistent heading and body sizes */
+  --text-display: 1.875rem;
+  --text-display--line-height: 2.25rem;
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
+
+  --shadow-card: 0 1px 2px rgb(42 37 34 / 0.05), 0 1px 3px rgb(42 37 34 / 0.04);
+  --shadow-overlay: 0 10px 30px -8px rgb(14 14 14 / 0.22), 0 2px 6px rgb(14 14 14 / 0.08);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-feature-settings: "cv11", "ss01";
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--highlight);
+    color: var(--foreground);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
