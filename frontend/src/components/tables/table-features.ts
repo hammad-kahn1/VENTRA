@@ -1,5 +1,7 @@
 import {
   columnFilteringFeature,
+  columnVisibilityFeature,
+  rowSelectionFeature,
   createColumnHelper,
   createFilteredRowModel,
   createPaginatedRowModel,
@@ -25,7 +27,8 @@ export interface DataTableColumnMeta {
 }
 
 /**
- * Client-side processing used by every DataTable: filtering → sorting → pagination.
+ * Processing used by every DataTable: filtering → sorting → pagination, plus column
+ * visibility and row selection. In server mode the first three are done by the API.
  * Module scope keeps the feature set stable between renders.
  */
 export const dataTableFeatures = tableFeatures({
@@ -43,6 +46,8 @@ export const dataTableFeatures = tableFeatures({
   },
   rowPaginationFeature,
   paginatedRowModel: createPaginatedRowModel(),
+  columnVisibilityFeature,
+  rowSelectionFeature,
   columnMeta: metaHelper<DataTableColumnMeta>(),
 });
 

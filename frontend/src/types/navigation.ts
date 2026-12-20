@@ -6,6 +6,8 @@ export interface NavLink {
   icon?: LucideIcon;
   /** Short line shown in the page header of placeholder screens. */
   description?: string;
+  /** Only active on this exact path, e.g. an overview whose sub-pages have their own links. */
+  exact?: boolean;
 }
 
 export interface NavSection {
