@@ -19,7 +19,10 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
-  /** May return a promise; the dialog stays open with a busy button until it settles. */
+  /**
+   * May return a promise; the dialog stays open with a busy button until it settles.
+   * If it rejects the dialog stays open so the user can retry; report the error from the caller.
+   */
   onConfirm: () => void | Promise<void>;
 }
 
@@ -40,6 +43,8 @@ export function ConfirmDialog({
     try {
       await onConfirm();
       onOpenChange(false);
+    } catch {
+      // Keep the dialog open; the caller shows what went wrong.
     } finally {
       setPending(false);
     }

@@ -62,10 +62,11 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 lg:flex",
+        "hidden shrink-0 border-r border-sidebar-border bg-sidebar transition-[width] duration-200 lg:block",
         collapsed ? "w-[72px]" : "w-64",
       )}
     >
+      <div className="sticky top-0 flex h-dvh flex-col">
       <div
         className={cn(
           "flex h-16 shrink-0 items-center border-b border-sidebar-border",
@@ -94,6 +95,7 @@ export function Sidebar() {
           <ToggleIcon className="size-[18px]" aria-hidden />
           {collapsed ? null : <span>Collapse</span>}
         </button>
+      </div>
       </div>
     </aside>
   );

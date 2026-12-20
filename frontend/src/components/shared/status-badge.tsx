@@ -51,7 +51,7 @@ export function StatusBadge({ status, tone, className }: StatusBadgeProps) {
   return (
     <Badge tone={resolved} className={className}>
       <Icon aria-hidden />
-      <span className="capitalize">{status}</span>
+      <span>{status}</span>
     </Badge>
   );
 }
