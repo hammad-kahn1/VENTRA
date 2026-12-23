@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCustomers, useInvoices, usePayments, useReport, useSupplierBills, useSupplierPayments, useSuppliers } from "@/lib/api/resources";
 import type { BalanceReport, DocumentStatus } from "@/lib/api/types";
-import { addDaysIso, daysBetween, downloadCsv, formatCurrency, formatDate, todayIso } from "@/lib/utils";
+import { addDaysIso, daysBetween, downloadCsv, formatCompactCurrency, formatCurrency, formatDate, todayIso } from "@/lib/utils";
 
 const OPEN: DocumentStatus[] = ["issued", "partially_paid"];
 const BUCKETS = ["current", "d1_30", "d31_60", "d61_90", "d90_plus"] as const;
@@ -228,7 +228,7 @@ export function FinanceView() {
                 ...(can("supplier_payments:read") ? [{ key: "paid", label: "Paid out", color: chartColors[2] }] : []),
               ]}
               formatValue={(value) => formatCurrency(value)}
-              formatAxis={(value) => formatCurrency(value, "USD", true)}
+              formatAxis={(value) => formatCompactCurrency(value)}
               isLoading={payments.isLoading || supplierPayments.isLoading}
               error={payments.error ?? supplierPayments.error}
               className="xl:col-span-2"

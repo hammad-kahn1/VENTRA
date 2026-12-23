@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { z } from "zod";
 
+import { formatCurrency } from "@/lib/utils";
 import { optionalText, requiredText } from "@/lib/validations/common";
 
 /* Limits mirror backend/app/schemas so errors appear inline instead of as a 422. */
@@ -91,7 +92,7 @@ export function paymentSchema(outstanding: number) {
     amount: z.coerce
       .number({ error: "Enter an amount." })
       .gt(0, "The amount must be more than 0.")
-      .max(outstanding, `The amount can't exceed the ${outstanding.toFixed(2)} still owed.`)
+      .max(outstanding, `The amount can't exceed the ${formatCurrency(outstanding)} still owed.`)
       .refine((value) => decimals(value, 2), "Use at most 2 decimal places."),
     payment_date: z
       .date({ error: "Choose the payment date." })

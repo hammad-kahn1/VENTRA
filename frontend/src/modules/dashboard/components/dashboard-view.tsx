@@ -38,7 +38,7 @@ import {
   useUsers,
 } from "@/lib/api/resources";
 import type { AuditLogEntry, CompanyProfile, DashboardReport, MyTask, SalesReport } from "@/lib/api/types";
-import { formatCurrency, formatDate, formatDateTime, formatQuantity, humanize, todayIso } from "@/lib/utils";
+import { formatCompactCurrency, formatCurrency, formatDate, formatDateTime, formatQuantity, humanize, todayIso } from "@/lib/utils";
 import { bucketize } from "@/modules/reports/buckets";
 
 function greeting() {
@@ -177,7 +177,7 @@ export function DashboardView() {
             xKey="period"
             series={[{ key: "revenue", label: "Revenue", color: chartColors[0] }]}
             formatValue={(value) => formatCurrency(value)}
-            formatAxis={(value) => formatCurrency(value, "USD", true)}
+            formatAxis={(value) => formatCompactCurrency(value)}
             isLoading={sales.isPending}
             error={sales.error}
             onRetry={() => void sales.refetch()}

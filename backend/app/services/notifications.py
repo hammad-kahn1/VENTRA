@@ -7,6 +7,7 @@ implemented: the email preference is stored but no messages are sent by email.
 """
 
 from collections.abc import Iterable
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import or_, select
@@ -44,6 +45,11 @@ def _in_app_recipients(session: Session, user_ids: Iterable[UUID]) -> list[UUID]
         )
     ).all()
     return [row.id for row in rows]
+
+
+def format_pkr(amount: Decimal) -> str:
+    """Pakistani rupees as shown in the web client, e.g. "Rs 1,250,000.50"."""
+    return f"Rs {Decimal(amount).quantize(Decimal('0.01')):,}"
 
 
 def notify_users(

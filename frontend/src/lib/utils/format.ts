@@ -1,12 +1,25 @@
-const LOCALE = "en-US";
+/** VENTRA is configured for a company in Pakistan: Pakistani formatting and rupees. */
+const LOCALE = "en-PK";
+export const CURRENCY = "PKR";
 
-export function formatCurrency(value: number, currency = "USD", compact = false): string {
+/**
+ * Money as "Rs 1,250,000.50". Rupee amounts keep both decimals so displayed totals
+ * always match the stored paisa (Intl would otherwise round PKR to whole rupees).
+ * Compact form for chart axes: "Rs 1.3M".
+ */
+export function formatCurrency(value: number, currency = CURRENCY, compact = false): string {
   return new Intl.NumberFormat(LOCALE, {
     style: "currency",
     currency,
     notation: compact ? "compact" : "standard",
+    minimumFractionDigits: compact ? 0 : 2,
     maximumFractionDigits: compact ? 1 : 2,
   }).format(value);
+}
+
+/** Short money for chart axes and tight spaces, e.g. "Rs 1.3M". */
+export function formatCompactCurrency(value: number): string {
+  return formatCurrency(value, CURRENCY, true);
 }
 
 export function formatNumber(value: number, compact = false): string {

@@ -30,7 +30,7 @@ from app.schemas.purchasing import (
     PurchaseOrderUpdate,
 )
 from app.services.audit import record_audit_event
-from app.services.notifications import notify_permission_holders
+from app.services.notifications import format_pkr, notify_permission_holders
 from app.services.purchasing import create_goods_receipt
 
 purchase_orders_router = APIRouter()
@@ -304,7 +304,7 @@ def submit_purchase_order(
         "purchase_orders:approve",
         category="purchasing",
         title=f"{order.order_number} is awaiting approval",
-        body=f"Submitted purchase order totalling {order.total_amount}.",
+        body=f"Submitted purchase order totalling {format_pkr(order.total_amount)}.",
         link="/purchases?tab=orders",
         exclude_user_id=administrator.id,
     )
