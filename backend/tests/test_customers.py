@@ -43,11 +43,13 @@ def customer_client(monkeypatch: pytest.MonkeyPatch):
         user_role = Role(name="user", description="customer reader")
         permissions = [Permission(code=code) for code in permission_codes]
         read_self = Permission(code="users:read:self")
-        session.add_all([admin_role, user_role, *permissions, read_self])
+        # Reading records needs an explicit permission; both roles may read.
+        readers = [Permission(code=code) for code in ("customers:read",)]
+        session.add_all([admin_role, user_role, *permissions, read_self, *readers])
         session.flush()
         session.add_all(
-            [RolePermission(role_id=admin_role.id, permission_id=p.id) for p in permissions]
-            + [RolePermission(role_id=user_role.id, permission_id=read_self.id)]
+            [RolePermission(role_id=admin_role.id, permission_id=p.id) for p in [*permissions, *readers]]
+            + [RolePermission(role_id=user_role.id, permission_id=p.id) for p in [read_self, *readers]]
         )
         admin = User(
             email="customer-admin@example.com", hashed_password=hash_password(admin_password)

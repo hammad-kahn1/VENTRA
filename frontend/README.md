@@ -85,10 +85,12 @@ frontend/
       forms/           FormField, TextInput, SelectField, DatePicker, TextareaField, FormActions
       charts/          ChartCard, AreaTrendChart, BarComparisonChart, legend/tooltip/table view
       shared/          StatCard, StatusBadge, EmptyState, ErrorState, DetailPanel,
-                       ConfirmDialog, skeletons, providers, logo
-    modules/<module>/  feature code: components, api hooks, schemas, types, demo data
+                       ConfirmDialog, FormDialog, Field, DocumentLines, DateRangeFilter,
+                       RequirePermission, AccessDenied, auth provider, skeletons, logo
+    modules/<module>/  feature views and dialogs for each ERP area
     hooks/             generic React hooks
-    lib/api/           fetch client (ApiError), QueryClient, demo-data helpers
+    lib/api/           fetch client (ApiError, idempotency keys), shared types, query keys
+                       and permission-aware list hooks (resources.ts), paged fetchAll
     lib/utils/         cn(), formatting
     lib/validations/   shared Zod building blocks
     stores/            Zustand stores (sidebar, navigation groups)
@@ -147,15 +149,22 @@ so a dark theme only needs a second set of variables under `.dark`.
 
 1. Add the route under `src/app/(dashboard)/<module>/page.tsx` and render a view
    from `src/modules/<module>/components`.
-2. Fetch data with a TanStack Query hook in `modules/<module>/api.ts`, using
-   `apiFetch` from `@/lib/api`.
-3. Render loading, empty and error states. `DataTable`, the chart wrappers,
+2. Read records with the shared hooks in `@/lib/api/resources` (they are
+   disabled when the account lacks the read permission). After a mutation,
+   call `useInvalidate()` with the affected `keys`. Gate actions with
+   `useAuth().can(...)`; the API enforces the same permissions.
+3. Export `const instant = false` from protected pages, and wrap views that
+   read `useSearchParams` in `<Suspense>`.
+4. Render loading, empty and error states. `DataTable`, the chart wrappers,
    `EmptyState` and `ErrorState` handle them for you.
-4. Build forms with React Hook Form, a Zod schema in the module, and the
-   components from `@/components/forms`.
+5. Put create/edit forms in a `FormDialog` with `Field` controls, validate before
+   submitting, show the API's message on failure, and confirm destructive or
+   irreversible actions with `ConfirmDialog`. Use `useAction()` for one-click
+   mutations; it handles busy state and toasts.
 
-## Roadmap
+## Module status
 
-Password recovery and ERP business modules will be connected in later
-milestones. The unimplemented module routes show placeholders instead of
-sample company records.
+All dashboard routes are connected to the backend API; none use mock data.
+Password recovery uses administrator-issued reset links
+(`/reset-password#token=…`); the token is read from the URL fragment and removed
+from the address bar. Email delivery is not connected.

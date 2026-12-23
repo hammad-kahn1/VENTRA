@@ -48,10 +48,12 @@ def inventory_client(monkeypatch: pytest.MonkeyPatch):
             Permission(code="inventory:stock_out"),
             Permission(code="products:update"),
         ]
-        session.add_all([admin_role, user_role, *permissions])
+        inventory_read = Permission(code="inventory:read")
+        session.add_all([admin_role, user_role, *permissions, inventory_read])
         session.flush()
         session.add_all(
-            [RolePermission(role_id=admin_role.id, permission_id=p.id) for p in permissions]
+            [RolePermission(role_id=admin_role.id, permission_id=p.id) for p in [*permissions, inventory_read]]
+            + [RolePermission(role_id=user_role.id, permission_id=inventory_read.id)]
         )
         admin = User(
             email="inventory-admin@example.com", hashed_password=hash_password(admin_password)

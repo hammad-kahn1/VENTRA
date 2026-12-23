@@ -40,3 +40,50 @@ export function initials(name: string): string {
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
 }
+
+export function formatDateTime(value: Date | string): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  return new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+/** API decimals arrive as strings; trailing zeros are trimmed for quantities. */
+export function formatQuantity(value: string | number): string {
+  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 }).format(Number(value));
+}
+
+export function formatMoney(value: string | number | null | undefined): string {
+  return value === null || value === undefined || value === "" ? "—" : formatCurrency(Number(value));
+}
+
+/** "partially_paid" → "Partially paid". */
+export function humanize(value: string): string {
+  const text = value.replace(/[_:]+/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Adds decimal money strings exactly by working in cents. Financial totals are
+ * computed by the API; use this only to total rows the API returned.
+ */
+export function sumMoney(values: Iterable<string | number>): number {
+  let cents = 0;
+  for (const value of values) cents += Math.round(Number(value) * 100);
+  return cents / 100;
+}
+
+/** Today's date as YYYY-MM-DD in the browser's time zone. */
+export function todayIso(): string {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+export function addDaysIso(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Whole days from `from` to `to` (both YYYY-MM-DD). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}

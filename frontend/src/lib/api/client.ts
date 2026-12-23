@@ -2,6 +2,14 @@ import { siteConfig } from "@/config/site";
 
 import { getAccessToken } from "@/lib/auth/session";
 
+/** Fired when an authenticated request is rejected because the session ended. */
+export const SESSION_EXPIRED_EVENT = "ventra:session-expired";
+
+/** A fresh key for a payment or receipt request; reuse it when retrying the same submission. */
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
+}
+
 /** An HTTP or network failure with a message that is safe to show to users. */
 export class ApiError extends Error {
   constructor(
@@ -35,6 +43,17 @@ function messageFor(status: number, payload: unknown): string {
   if (payload && typeof payload === "object" && "detail" in payload) {
     const detail = (payload as { detail: unknown }).detail;
     if (typeof detail === "string") return detail;
+    // FastAPI validation errors: report the first field problem in plain words.
+    if (Array.isArray(detail) && detail[0] && typeof detail[0] === "object") {
+      const first = detail[0] as { msg?: unknown; loc?: unknown };
+      if (typeof first.msg === "string") {
+        const field = Array.isArray(first.loc) ? first.loc.filter((part) => part !== "body").at(-1) : undefined;
+        const message = first.msg.replace(/^Value error, /, "");
+        return typeof field === "string" && !/^\d+$/.test(field)
+          ? `${field.replace(/_/g, " ")}: ${message}`
+          : message;
+      }
+    }
   }
   if (status === 401) return "Your session has expired. Please sign in again.";
   if (status === 403) return "You do not have permission to do that.";
@@ -67,6 +86,9 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   const payload: unknown = text ? safeJson(text) : undefined;
 
   if (!response.ok) {
+    if (response.status === 401 && getAccessToken() && !path.replace(/^\//, "").startsWith("auth/")) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
     throw new ApiError(messageFor(response.status, payload), response.status, payload);
   }
   return payload as T;

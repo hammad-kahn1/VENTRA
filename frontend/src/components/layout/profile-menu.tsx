@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, LifeBuoy, LogOut, Settings, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Settings, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -13,14 +13,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { toast } from "@/components/ui/sonner";
-import { useAuth } from "@/components/shared/auth-provider";
+import { displayName as nameFor, useAuth } from "@/components/shared/auth-provider";
 
 export function ProfileMenu() {
   const router = useRouter();
   const { user, signOut } = useAuth();
   const email = user?.email ?? "";
-  const displayName = email.split("@")[0] || "VENTRA user";
+  const displayName = user ? nameFor(user) : "VENTRA user";
 
   return (
     <DropdownMenu>
@@ -50,13 +49,6 @@ export function ProfileMenu() {
           <Link href="/settings">
             <Settings aria-hidden /> Settings
           </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() =>
-            toast.info("Need help?", { description: "Contact your VENTRA administrator or support@ventra.app." })
-          }
-        >
-          <LifeBuoy aria-hidden /> Help & support
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

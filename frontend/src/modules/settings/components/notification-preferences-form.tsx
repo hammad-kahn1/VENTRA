@@ -93,7 +93,7 @@ export function NotificationPreferencesForm() {
           />
           <span>
             <span className="block text-sm font-medium">Email notifications</span>
-            <span className="mt-1 block text-xs leading-5 text-muted-foreground">Save whether you want VENTRA to use email for account alerts when email delivery is configured.</span>
+            <span className="mt-1 block text-xs leading-5 text-muted-foreground">Saved for later: this installation has no email service connected, so no emails are sent.</span>
           </span>
         </label>
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-background p-4">
@@ -106,10 +106,10 @@ export function NotificationPreferencesForm() {
           />
           <span>
             <span className="block text-sm font-medium">In-app notifications</span>
-            <span className="mt-1 block text-xs leading-5 text-muted-foreground">Save whether you want alerts to appear inside VENTRA when notification delivery is configured.</span>
+            <span className="mt-1 block text-xs leading-5 text-muted-foreground">Show alerts in the bell menu: low stock, approvals, receipts, payments, leave and task assignments relevant to your role.</span>
           </span>
         </label>
-        <p className="text-xs leading-5 text-muted-foreground">Your choices are saved to your account. Notification delivery is not configured in this installation yet.</p>
+        <p className="text-xs leading-5 text-muted-foreground">Your choices are saved to your account. In-app alerts take effect immediately; turning them off stops new alerts for you.</p>
       </CardContent>
       <CardFooter className="justify-end">
         <Button type="button" loading={saving} disabled={loading || !!error || !isDirty} onClick={() => void save()}>

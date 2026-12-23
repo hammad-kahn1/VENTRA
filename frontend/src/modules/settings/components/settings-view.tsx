@@ -1,26 +1,38 @@
 "use client";
 
-import { Bell, Building2, ShieldCheck, UserRound } from "lucide-react";
+import { Bell, Building2, History, KeyRound, UserRound, UsersRound } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { Tabs } from "@/components/navigation/tabs";
-import { Card } from "@/components/ui/card";
+import { Tabs, type TabItem } from "@/components/navigation/tabs";
+import { useAuth } from "@/components/shared/auth-provider";
 
+import { AuditLog } from "./audit-log";
 import { CompanyProfileForm } from "./company-profile-form";
 import { NotificationPreferencesForm } from "./notification-preferences-form";
 import { ProfileForm } from "./profile-form";
+import { RolesManagement } from "./roles-management";
 import { UsersManagement } from "./users-management";
 
-const TABS = ["company", "profile", "users", "notifications"] as const;
-type SettingsTab = (typeof TABS)[number];
+type SettingsTab = "company" | "profile" | "users" | "roles" | "notifications" | "audit";
 
 export function SettingsView() {
+  const { can } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+
+  const items: (TabItem & { value: SettingsTab; visible: boolean })[] = [
+    { value: "company", label: "Company", icon: Building2, content: <CompanyProfileForm />, visible: true },
+    { value: "profile", label: "My profile", icon: UserRound, content: <ProfileForm />, visible: true },
+    { value: "users", label: "Employee accounts", icon: UsersRound, content: <UsersManagement />, visible: can("users:read") },
+    { value: "roles", label: "Roles & permissions", icon: KeyRound, content: <RolesManagement />, visible: can("rbac:manage") },
+    { value: "notifications", label: "Notifications", icon: Bell, content: <NotificationPreferencesForm />, visible: true },
+    { value: "audit", label: "Audit log", icon: History, content: <AuditLog />, visible: can("audit_logs:read") },
+  ];
+  const visible: TabItem[] = items.filter((item) => item.visible);
   const requested = searchParams.get("tab");
-  const tab: SettingsTab = TABS.includes(requested as SettingsTab) ? (requested as SettingsTab) : "company";
+  const tab = visible.find((item) => item.value === requested)?.value ?? "company";
 
   function changeTab(next: string) {
     const params = new URLSearchParams(searchParams);
@@ -34,29 +46,14 @@ export function SettingsView() {
     <>
       <PageHeader
         title="Settings"
-        description="Company profile, employee accounts, roles and notification preferences."
+        description="Company profile, your account, employee access and the audit trail."
         breadcrumbs={[{ label: "Home", href: "/dashboard" }, { label: "Settings" }]}
       />
       <Tabs
         label="Settings sections"
         value={tab}
         onValueChange={changeTab}
-        items={[
-          { value: "company", label: "Company", icon: Building2, content: <CompanyProfileForm /> },
-          { value: "profile", label: "My profile", icon: UserRound, content: <ProfileForm /> },
-          {
-            value: "users",
-            label: "Users & roles",
-            icon: ShieldCheck,
-            content: <Card><UsersManagement /></Card>,
-          },
-          {
-            value: "notifications",
-            label: "Notifications",
-            icon: Bell,
-            content: <NotificationPreferencesForm />,
-          },
-        ]}
+        items={visible}
       />
     </>
   );

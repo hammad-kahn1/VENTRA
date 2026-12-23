@@ -13,18 +13,18 @@ export const metadata: Metadata = {
 const features = [
   {
     icon: Workflow,
-    title: "Connected operations",
-    description: "Bring the everyday work of your company into one consistent system.",
+    title: "Order to cash, purchase to pay",
+    description: "Quotations, sales orders, invoices and payments; purchase orders, goods receipts, supplier bills and payouts, all linked.",
   },
   {
     icon: ChartNoAxesCombined,
-    title: "Clearer decisions",
-    description: "Give your team a dependable view of the information they need to move forward.",
+    title: "Stock and finance you can trust",
+    description: "Live stock levels with reorder alerts, receivables and payables aging, and date-filtered reports you can export.",
   },
   {
     icon: ShieldCheck,
     title: "Access with purpose",
-    description: "Use role-based access to give each employee the right level of responsibility.",
+    description: "Standard roles for sales, accounting, inventory, purchasing and HR, enforced by the server and recorded in an audit log.",
   },
 ];
 
@@ -89,10 +89,10 @@ export default function HomePage() {
             </div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {[
-                ["People", "Roles shaped around your team"],
-                ["Operations", "Work brought into focus"],
-                ["Company", "One shared source of truth"],
-                ["Access", "Permissions managed in VENTRA"],
+                ["Sales & CRM", "Customers, quotes, orders, invoices"],
+                ["Supply", "Purchasing, receiving and stock"],
+                ["Finance", "Payments, aging and reports"],
+                ["People", "HR, leave and project tasks"],
               ].map(([title, description], index) => (
                 <div key={title} className="rounded-xl border border-border bg-background p-4">
                   <span className={`mb-4 block h-1 w-10 rounded-full ${index % 2 ? "bg-accent" : "bg-primary"}`} />

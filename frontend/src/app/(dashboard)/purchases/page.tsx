@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
-import { purchasesModule } from "@/modules/purchases";
+import { PurchasesView } from "@/modules/purchases/components/purchases-view";
 
 export const metadata: Metadata = { title: "Purchasing" };
+// AuthGate intentionally withholds this protected page until the browser session is checked.
+export const instant = false;
 
 export default function PurchasesPage() {
-  return <ModulePlaceholder info={purchasesModule} />;
+  return <PurchasesView />;
 }

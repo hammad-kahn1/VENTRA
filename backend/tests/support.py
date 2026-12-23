@@ -180,3 +180,40 @@ def build_harness(application: FastAPI) -> tuple[ApiHarness, Engine]:
         ids=ids,
     )
     return harness, engine
+
+
+def ok(response, status: int = 200):
+    assert response.status_code == status, response.text
+    return response.json()
+
+
+def create_role_user(
+    harness: ApiHarness,
+    admin: dict[str, str],
+    *,
+    role_name: str,
+    permissions: list[str],
+    email: str,
+    full_name: str | None = None,
+) -> tuple[dict, dict[str, str]]:
+    """Create a role with permissions and an account holding it; return (user, headers)."""
+    role = ok(harness.client.post("/api/v1/roles", json={"name": role_name}, headers=admin), 201)
+    for code in permissions:
+        ok(
+            harness.client.post(
+                f"/api/v1/roles/{role['id']}/permissions",
+                json={"permission_code": code},
+                headers=admin,
+            ),
+            201,
+        )
+    password = secrets.token_urlsafe(18)
+    user = ok(
+        harness.client.post(
+            "/api/v1/users",
+            json={"email": email, "password": password, "full_name": full_name, "role_ids": [role["id"]]},
+            headers=admin,
+        ),
+        201,
+    )
+    return user, harness.login(email, password)

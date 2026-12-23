@@ -12,7 +12,7 @@ import { useAuth } from "./auth-provider";
 
 export function LoginForm() {
   const router = useRouter();
-  const { signIn, user, isLoading } = useAuth();
+  const { signIn, user, isLoading, endedReason } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -41,6 +41,11 @@ export function LoginForm() {
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">Welcome back</p>
       <h1 className="mt-2 text-title font-semibold tracking-tight">Sign in to VENTRA</h1>
       <p className="mt-2 text-sm text-muted-foreground">Use the account your company administrator created for you.</p>
+      {endedReason === "expired" ? (
+        <p role="status" className="mt-5 rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">
+          Your session ended. Sign in again to continue.
+        </p>
+      ) : null}
       <form className="mt-7 space-y-5" onSubmit={submit}>
         <div className="space-y-1.5">
           <label htmlFor="email" className="text-sm font-medium">Work email</label>
@@ -57,7 +62,10 @@ export function LoginForm() {
           />
         </div>
         <div className="space-y-1.5">
-          <label htmlFor="password" className="text-sm font-medium">Password</label>
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="password" className="text-sm font-medium">Password</label>
+            <Link href="/forgot-password" className="text-xs font-medium text-primary hover:underline">Forgot password?</Link>
+          </div>
           <Input
             id="password"
             type="password"

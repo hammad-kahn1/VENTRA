@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { navSections } from "@/config/navigation";
+import { useAuth } from "@/components/shared/auth-provider";
+import { visibleNavSections } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 
 interface SearchEntry {
@@ -15,14 +16,6 @@ interface SearchEntry {
   description?: string;
 }
 
-const entries: SearchEntry[] = navSections.flatMap((section) =>
-  section.items.map((item) => ({
-    title: item.title,
-    href: item.href,
-    group: section.title,
-    description: item.description,
-  })),
-);
 
 /**
  * Global search. Until record search is available from the API it jumps
@@ -34,6 +27,19 @@ export function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const { can } = useAuth();
+  const entries: SearchEntry[] = useMemo(
+    () =>
+      visibleNavSections(can).flatMap((section) =>
+        section.items.map((item) => ({
+          title: item.title,
+          href: item.href,
+          group: section.title,
+          description: item.description,
+        })),
+      ),
+    [can],
+  );
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -43,7 +49,7 @@ export function GlobalSearch() {
         text.toLowerCase().includes(q),
       ),
     );
-  }, [query]);
+  }, [entries, query]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {

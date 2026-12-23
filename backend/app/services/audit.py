@@ -65,6 +65,22 @@ _ACTION_ENTITY = {
     "purchase_order.updated": "purchase_order",
     "purchase_order.status_changed": "purchase_order",
     "goods_receipt.created": "goods_receipt",
+    "user.updated": "user",
+    "user.profile_updated": "user",
+    "user.password_reset_link_created": "user",
+    "department.created": "department",
+    "department.updated": "department",
+    "employee.created": "employee",
+    "employee.updated": "employee",
+    "leave_request.created": "leave_request",
+    "leave_request.approved": "leave_request",
+    "leave_request.rejected": "leave_request",
+    "leave_request.cancelled": "leave_request",
+    "project.created": "project",
+    "project.updated": "project",
+    "project_task.created": "project_task",
+    "project_task.updated": "project_task",
+    "project_task.deleted": "project_task",
 }
 _ACTION_METADATA_KEYS = {
     "user.created": {"source"},
@@ -123,6 +139,22 @@ _ACTION_METADATA_KEYS = {
     "purchase_order.updated": {"changed_fields"},
     "purchase_order.status_changed": {"changed_fields"},
     "goods_receipt.created": {"changed_fields"},
+    "user.updated": {"changed_fields"},
+    "user.profile_updated": {"changed_fields"},
+    "user.password_reset_link_created": set(),
+    "department.created": {"changed_fields"},
+    "department.updated": {"changed_fields"},
+    "employee.created": {"changed_fields"},
+    "employee.updated": {"changed_fields"},
+    "leave_request.created": {"changed_fields"},
+    "leave_request.approved": {"changed_fields"},
+    "leave_request.rejected": {"changed_fields"},
+    "leave_request.cancelled": {"changed_fields"},
+    "project.created": {"changed_fields"},
+    "project.updated": {"changed_fields"},
+    "project_task.created": {"changed_fields"},
+    "project_task.updated": {"changed_fields"},
+    "project_task.deleted": set(),
 }
 _SAFE_METADATA_VALUES = {
     "source": {
@@ -130,6 +162,7 @@ _SAFE_METADATA_VALUES = {
         "interactive_bootstrap",
         "interactive_admin_recovery",
         "initial_setup",
+        "reset_link",
     },
     "role": {"admin", "user"},
     "method": {"local"},
@@ -192,6 +225,18 @@ _SAFE_METADATA_VALUES = {
         "reports:inventory:read",
         "reports:dashboard:read",
         "rbac:manage",
+        "customers:read",
+        "suppliers:read",
+        "quotations:read",
+        "sales_orders:read",
+        "purchase_orders:read",
+        "goods_receipts:read",
+        "inventory:read",
+        "hr:read",
+        "hr:manage",
+        "leave:approve",
+        "projects:read",
+        "projects:manage",
     },
 }
 _COMPANY_FIELDS = {
@@ -264,6 +309,17 @@ _PURCHASING_FIELDS = {
     "receipt_lines",
 }
 _RBAC_FIELDS = {"name", "description", "roles", "is_active"}
+_USER_PROFILE_FIELDS = {"full_name", "job_title", "phone"}
+_HR_FIELDS = {
+    "name", "description", "is_active", "employee_number", "full_name", "email", "phone",
+    "job_title", "department_id", "user_id", "employment_type", "status", "hire_date",
+    "termination_date", "notes", "employee_id", "leave_type", "start_date", "end_date",
+    "days", "reason", "decision_note",
+}
+_PROJECT_FIELDS = {
+    "code", "name", "description", "customer_id", "manager_id", "status", "start_date",
+    "due_date", "budget", "title", "priority", "assignee_id",
+}
 _USER_SETTINGS_FIELDS = {"email_enabled", "in_app_enabled"}
 _FINANCIAL_FIELDS = {
     "invoice_date",
@@ -299,6 +355,9 @@ def _validated_metadata(action: str, metadata: Mapping[str, Any] | None) -> dict
                 | _RBAC_FIELDS
                 | _USER_SETTINGS_FIELDS
                 | _FINANCIAL_FIELDS
+                | _USER_PROFILE_FIELDS
+                | _HR_FIELDS
+                | _PROJECT_FIELDS
             )
             if any(not isinstance(field, str) or field not in allowed_fields for field in fields):
                 raise ValueError("Audit metadata contains an invalid field list.")

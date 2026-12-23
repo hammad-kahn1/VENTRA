@@ -11,6 +11,7 @@ from app.core.auth import require_permission
 from app.database.session import get_db_session
 from app.models.identity import User
 from app.models.invoicing import CustomerInvoice, CustomerPayment
+from app.services.notifications import notify_permission_holders
 from app.schemas.invoicing import (
     InvoiceGenerate,
     InvoiceRead,
@@ -148,6 +149,20 @@ def create_invoice_payment(
     )
     if replayed:
         response.status_code = status.HTTP_200_OK
+    else:
+        invoice = session.get(CustomerInvoice, invoice_id)
+        notify_permission_holders(
+            session,
+            "invoices:read",
+            category="finance",
+            title=f"Payment received for {invoice.invoice_number}",
+            body=(
+                f"{payload.amount} recorded on {payload.payment_date.isoformat()}; "
+                f"status is now {invoice.status.replace('_', ' ')}."
+            ),
+            link="/accounting?tab=invoices",
+            exclude_user_id=actor.id,
+        )
     return PaymentRead.model_validate(payment)
 
 

@@ -90,3 +90,30 @@ def require_permission(permission_code: str) -> Callable[..., User]:
         return principal.user
 
     return permission_dependency
+
+
+def permission_codes_for(session: Session, user_id: uuid.UUID) -> list[str]:
+    """Every permission code granted to a user through any of their roles."""
+    return list(
+        session.scalars(
+            select(Permission.code)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .join(UserRole, UserRole.role_id == RolePermission.role_id)
+            .where(UserRole.user_id == user_id)
+            .distinct()
+            .order_by(Permission.code)
+        ).all()
+    )
+
+
+def has_permission(session: Session, user_id: uuid.UUID, permission_code: str) -> bool:
+    return (
+        session.scalar(
+            select(Permission.code)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .join(UserRole, UserRole.role_id == RolePermission.role_id)
+            .where(UserRole.user_id == user_id, Permission.code == permission_code)
+            .limit(1)
+        )
+        is not None
+    )

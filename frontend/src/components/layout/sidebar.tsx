@@ -6,9 +6,10 @@ import { usePathname } from "next/navigation";
 
 import { NavGroup } from "@/components/navigation/nav-group";
 import { NavItem } from "@/components/navigation/nav-item";
+import { useAuth } from "@/components/shared/auth-provider";
 import { Logo } from "@/components/shared/logo";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { isActivePath, navSections } from "@/config/navigation";
+import { isActivePath, visibleNavSections } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 
@@ -16,6 +17,8 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
   const pathname = usePathname();
   const closedGroups = useUiStore((state) => state.closedGroups);
   const toggleGroup = useUiStore((state) => state.toggleGroup);
+  const { can } = useAuth();
+  const navSections = visibleNavSections(can);
 
   return (
     <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4">

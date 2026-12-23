@@ -1,5 +1,6 @@
 """Login, logout, and authenticated profile routes."""
 
+import hashlib
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,23 +9,32 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.auth import AuthenticatedPrincipal, get_current_principal, require_permission
+from app.core.auth import (
+    AuthenticatedPrincipal,
+    get_current_principal,
+    permission_codes_for,
+    require_permission,
+)
 from app.core.config import get_settings
 from app.core.passwords import dummy_password_hash, hash_password, verify_password
 from app.core.rate_limit import login_throttle
 from app.core.tokens import TokenConfigurationError, create_access_token
 from app.database.session import get_db_session
 from app.models.company_profile import CompanyProfile
-from app.models.identity import RevokedToken, Role, User, UserRole
+from app.models.identity import PasswordResetToken, RevokedToken, Role, User, UserRole
 from app.schemas.company_profile import CompanyProfileRead
 from app.schemas.identity import (
     AccessTokenResponse,
+    CurrentUserRead,
     InitialSetupRequest,
     InitialSetupResponse,
     LoginRequest,
     LogoutResponse,
     PasswordChangeRequest,
     PasswordChangeResponse,
+    PasswordResetRequest,
+    PasswordResetResponse,
+    SelfProfileUpdate,
     SetupStatusResponse,
     UserRead,
 )
@@ -97,7 +107,11 @@ def initial_setup(
         )
 
     company = CompanyProfile(id=1, **payload.company.model_dump(mode="json"))
-    administrator = User(email=email, hashed_password=hash_password(payload.administrator_password))
+    administrator = User(
+        email=email,
+        full_name=payload.administrator_full_name,
+        hashed_password=hash_password(payload.administrator_password),
+    )
     try:
         # Roll back all three records if another request wins the singleton insert.
         with session.begin_nested():
@@ -262,12 +276,124 @@ def logout(
     return LogoutResponse()
 
 
-@router.get("/me", response_model=UserRead)
+def _current_user_read(session: Session, user: User) -> CurrentUserRead:
+    return CurrentUserRead(
+        **UserRead.model_validate(user).model_dump(),
+        permissions=permission_codes_for(session, user.id),
+    )
+
+
+@router.get("/me", response_model=CurrentUserRead)
 def current_user(
     user: User = Depends(require_permission("users:read:self")),
-) -> UserRead:
-    """Return only the authenticated user's non-sensitive profile fields."""
-    return UserRead.model_validate(user)
+    session: Session = Depends(get_db_session, scope="function"),
+) -> CurrentUserRead:
+    """Return the caller's non-sensitive profile and effective permission codes.
+
+    The permission list lets the web client hide actions the API would refuse;
+    every route still checks permissions itself.
+    """
+    return _current_user_read(session, user)
+
+
+@router.put("/me", response_model=CurrentUserRead)
+def update_current_user(
+    payload: SelfProfileUpdate,
+    user: User = Depends(require_permission("users:read:self")),
+    session: Session = Depends(get_db_session, scope="function"),
+) -> CurrentUserRead:
+    """Let an employee update their own display name and phone number."""
+    changed = [field for field, value in payload.model_dump().items() if getattr(user, field) != value]
+    for field in changed:
+        setattr(user, field, getattr(payload, field))
+    if changed:
+        session.flush()
+        record_audit_event(
+            session,
+            actor_id=user.id,
+            action="user.profile_updated",
+            entity_type="user",
+            entity_id=user.id,
+            metadata={"changed_fields": changed},
+        )
+    return _current_user_read(session, user)
+
+
+@router.post("/refresh", response_model=AccessTokenResponse)
+def refresh_access_token(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    session: Session = Depends(get_db_session, scope="function"),
+) -> AccessTokenResponse:
+    """Exchange a still-valid token for a new one and revoke the old token.
+
+    Deactivation, password changes and logout still end the session, because
+    the presented token must pass every normal validation check first.
+    """
+    user = principal.user
+    try:
+        token = create_access_token(user.id, user.token_version)
+    except TokenConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is not configured.",
+        ) from exc
+    _purge_expired_revocations(session)
+    session.add(
+        RevokedToken(jti=principal.token_id, user_id=user.id, expires_at=principal.expires_at)
+    )
+    return AccessTokenResponse(access_token=token.token, expires_in=token.expires_in)
+
+
+_INVALID_RESET = "This password reset link is invalid or has expired."
+
+
+def reset_token_digest(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+@router.post(
+    "/reset-password",
+    response_model=PasswordResetResponse,
+    responses={400: {"description": "The reset link is invalid, used, or expired."}},
+)
+def reset_password(
+    payload: PasswordResetRequest,
+    session: Session = Depends(get_db_session, scope="function"),
+) -> PasswordResetResponse:
+    """Set a new password using a single-use link created by an administrator."""
+    record = session.scalar(
+        select(PasswordResetToken)
+        .where(PasswordResetToken.token_hash == reset_token_digest(payload.token))
+        .with_for_update()
+    )
+    now = datetime.now(timezone.utc)
+    if record is None or record.used_at is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_INVALID_RESET)
+    expires_at = record.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    user = session.scalar(select(User).where(User.id == record.user_id).with_for_update())
+    if expires_at <= now or user is None or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_INVALID_RESET)
+    user.hashed_password = hash_password(payload.new_password)
+    user.token_version += 1
+    record.used_at = now
+    # Any other outstanding links for this account are no longer needed.
+    session.execute(
+        delete(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user.id, PasswordResetToken.id != record.id)
+        .execution_options(synchronize_session=False)
+    )
+    session.flush()
+    record_audit_event(
+        session,
+        actor_id=user.id,
+        action="user.password_reset",
+        entity_type="user",
+        entity_id=user.id,
+        metadata={"source": "reset_link"},
+    )
+    return PasswordResetResponse()
 
 
 @router.post(

@@ -18,12 +18,7 @@ interface SetupStatus {
 
 interface InitialSetupResponse {
   access_token: string;
-  administrator: {
-    id: string;
-    email: string;
-    is_active: boolean;
-    created_at: string;
-  };
+  expires_in: number;
 }
 
 function Field({
@@ -110,10 +105,11 @@ export function CompanyRegistrationForm() {
             business_address: String(form.get("business_address") ?? "").trim() || null,
           },
           administrator_email: String(form.get("administrator_email") ?? "").trim(),
+          administrator_full_name: String(form.get("administrator_full_name") ?? "").trim() || null,
           administrator_password: password,
         },
       });
-      establishSession(result.access_token, result.administrator);
+      await establishSession(result.access_token, result.expires_in);
       router.replace("/dashboard");
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
@@ -197,6 +193,9 @@ export function CompanyRegistrationForm() {
 
         <fieldset className="grid gap-4 border-t border-border pt-6 sm:grid-cols-2">
           <legend className="mb-3 text-sm font-semibold">First administrator</legend>
+          <Field id="administrator_full_name" label="Your full name" className="sm:col-span-2">
+            <Input id="administrator_full_name" name="administrator_full_name" autoComplete="name" maxLength={200} className={inputClass} />
+          </Field>
           <Field id="administrator_email" label="Administrator work email" className="sm:col-span-2">
             <Input id="administrator_email" name="administrator_email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={320} required className={inputClass} />
           </Field>

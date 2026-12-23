@@ -14,6 +14,8 @@ interface StatCardProps {
   changeLabel?: string;
   /** Set when a decrease is good news (costs, overdue amounts). */
   invertTrend?: boolean;
+  /** A short supporting line shown when there is no trend. */
+  hint?: string;
   className?: string;
 }
 
@@ -24,6 +26,7 @@ export function StatCard({
   change,
   changeLabel = "vs last month",
   invertTrend = false,
+  hint,
   className,
 }: StatCardProps) {
   const direction = change === undefined || change === 0 ? "flat" : change > 0 ? "up" : "down";
@@ -57,6 +60,8 @@ export function StatCard({
           </span>
           {changeLabel}
         </p>
+      ) : hint ? (
+        <p className="mt-2 text-xs text-muted-foreground">{hint}</p>
       ) : null}
     </Card>
   );

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
-import { hrModule } from "@/modules/hr";
+import { HrView } from "@/modules/hr/components/hr-view";
 
 export const metadata: Metadata = { title: "HR" };
+// AuthGate intentionally withholds this protected page until the browser session is checked.
+export const instant = false;
 
 export default function HrPage() {
-  return <ModulePlaceholder info={hrModule} />;
+  return <HrView />;
 }
