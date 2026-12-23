@@ -204,7 +204,7 @@ export function DashboardView() {
         </Panel>
 
         {can("sales_orders:read") ? (
-          <Panel title="Recent sales orders" icon={ClipboardList} href="/sales">
+          <Panel title="Recent sales orders" icon={ClipboardList} href="/sales/orders">
             {orders.isPending ? <Quiet>Loading…</Quiet> : recentOrders.length === 0 ? <Quiet>No sales orders yet.</Quiet> : (
               <ul className="divide-y divide-border text-sm">
                 {recentOrders.map((order) => (

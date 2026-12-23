@@ -8,6 +8,8 @@ export interface NavLink {
   description?: string;
   /** Shown only to accounts holding any of these permission codes; omit for everyone. */
   permissions?: string[];
+  /** Only active on this exact path, e.g. an overview whose sub-pages have their own links. */
+  exact?: boolean;
 }
 
 export interface NavSection {

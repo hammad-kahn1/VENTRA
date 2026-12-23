@@ -32,7 +32,7 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
                   href={item.href}
                   title={item.title}
                   icon={section.icon}
-                  active={isActivePath(pathname, item.href)}
+                  active={isActivePath(pathname, item.href, item.exact)}
                   collapsed={collapsed}
                   onNavigate={onNavigate}
                 />

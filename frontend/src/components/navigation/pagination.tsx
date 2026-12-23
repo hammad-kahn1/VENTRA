@@ -11,27 +11,42 @@ interface PaginationProps {
   /** Zero-based page index. */
   pageIndex: number;
   pageSize: number;
-  totalItems: number;
+  /**
+   * Total rows across all pages. Leave undefined when the server doesn't report a total:
+   * the control then shows Previous/Next only, driven by `hasNextPage`.
+   */
+  totalItems?: number;
+  /** Used when `totalItems` is undefined. */
+  hasNextPage?: boolean;
+  /** Rows on the current page, used for the "Showing" range when the total is unknown. */
+  pageItemCount?: number;
   onPageChange: (pageIndex: number) => void;
   onPageSizeChange?: (pageSize: number) => void;
   pageSizeOptions?: number[];
+  /** Disables the buttons, e.g. while the next page loads. */
+  disabled?: boolean;
 }
 
 export function Pagination({
   pageIndex,
   pageSize,
   totalItems,
+  hasNextPage = false,
+  pageItemCount = 0,
   onPageChange,
   onPageSizeChange,
   pageSizeOptions = [10, 20, 50],
+  disabled = false,
 }: PaginationProps) {
   const labelId = useId();
   const sizes = [...new Set([...pageSizeOptions, pageSize])].sort((a, b) => a - b);
-  const pageCount = Math.max(1, Math.ceil(totalItems / pageSize));
-  const first = totalItems === 0 ? 0 : pageIndex * pageSize + 1;
-  const last = Math.min(totalItems, (pageIndex + 1) * pageSize);
-  const canPrev = pageIndex > 0;
-  const canNext = pageIndex < pageCount - 1;
+  const known = totalItems !== undefined;
+  const pageCount = known ? Math.max(1, Math.ceil(totalItems / pageSize)) : undefined;
+  const itemsOnPage = known ? Math.max(0, Math.min(pageSize, totalItems - pageIndex * pageSize)) : pageItemCount;
+  const first = itemsOnPage === 0 ? 0 : pageIndex * pageSize + 1;
+  const last = pageIndex * pageSize + itemsOnPage;
+  const canPrev = pageIndex > 0 && !disabled;
+  const canNext = (known ? pageIndex < (pageCount ?? 1) - 1 : hasNextPage) && !disabled;
 
   return (
     <nav
@@ -40,8 +55,13 @@ export function Pagination({
     >
       <p aria-live="polite">
         Showing <span className="font-medium text-foreground">{formatNumber(first)}</span>–
-        <span className="font-medium text-foreground">{formatNumber(last)}</span> of{" "}
-        <span className="font-medium text-foreground">{formatNumber(totalItems)}</span>
+        <span className="font-medium text-foreground">{formatNumber(last)}</span>
+        {known ? (
+          <>
+            {" "}
+            of <span className="font-medium text-foreground">{formatNumber(totalItems)}</span>
+          </>
+        ) : null}
       </p>
       <div className="flex flex-wrap items-center gap-3">
         {onPageSizeChange ? (
@@ -61,22 +81,30 @@ export function Pagination({
             </Select>
           </div>
         ) : null}
-        <span>
-          Page {pageIndex + 1} of {pageCount}
-        </span>
+        <span>{known ? `Page ${pageIndex + 1} of ${pageCount}` : `Page ${pageIndex + 1}`}</span>
         <div className="flex items-center gap-1">
-          <Button variant="outline" size="icon-sm" aria-label="First page" disabled={!canPrev} onClick={() => onPageChange(0)}>
-            <ChevronsLeft aria-hidden />
-          </Button>
+          {known ? (
+            <Button variant="outline" size="icon-sm" aria-label="First page" disabled={!canPrev} onClick={() => onPageChange(0)}>
+              <ChevronsLeft aria-hidden />
+            </Button>
+          ) : null}
           <Button variant="outline" size="icon-sm" aria-label="Previous page" disabled={!canPrev} onClick={() => onPageChange(pageIndex - 1)}>
             <ChevronLeft aria-hidden />
           </Button>
           <Button variant="outline" size="icon-sm" aria-label="Next page" disabled={!canNext} onClick={() => onPageChange(pageIndex + 1)}>
             <ChevronRight aria-hidden />
           </Button>
-          <Button variant="outline" size="icon-sm" aria-label="Last page" disabled={!canNext} onClick={() => onPageChange(pageCount - 1)}>
-            <ChevronsRight aria-hidden />
-          </Button>
+          {known ? (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Last page"
+              disabled={!canNext}
+              onClick={() => onPageChange((pageCount ?? 1) - 1)}
+            >
+              <ChevronsRight aria-hidden />
+            </Button>
+          ) : null}
         </div>
       </div>
     </nav>

@@ -2,10 +2,15 @@ import {
   BarChart3,
   Briefcase,
   Calculator,
+  ClipboardList,
+  Contact,
+  FileText,
   FolderKanban,
   LayoutDashboard,
+  LayoutGrid,
   Landmark,
   Package,
+  ReceiptText,
   Settings,
   ShoppingCart,
   Truck,
@@ -47,11 +52,17 @@ export const navSections: NavSection[] = [
     icon: ShoppingCart,
     items: [
       {
-        title: "Sales",
+        title: "Overview",
         href: "/sales",
+        exact: true,
+        icon: LayoutGrid,
         description: "Quotations, sales orders, fulfilment and invoicing.",
-        permissions: ["quotations:read", "sales_orders:read"],
+        permissions: ["quotations:read", "sales_orders:read", "invoices:read"],
       },
+      { title: "Customers", href: "/sales/customers", icon: Contact, description: "Who you sell to, and what they owe.", permissions: ["customers:read"] },
+      { title: "Quotations", href: "/sales/quotations", icon: FileText, description: "Price offers sent to customers.", permissions: ["quotations:read"] },
+      { title: "Sales orders", href: "/sales/orders", icon: ClipboardList, description: "Confirmed orders and fulfilment.", permissions: ["sales_orders:read"] },
+      { title: "Invoices", href: "/sales/invoices", icon: ReceiptText, description: "Customer invoices and payments.", permissions: ["invoices:read"] },
     ],
   },
   {
@@ -174,11 +185,9 @@ export function visibleNavSections(can: (...codes: string[]) => boolean): NavSec
 
 /** Finds the navigation entry whose href matches the start of the given path. */
 export function findNavLink(pathname: string): NavLink | undefined {
-  return allNavLinks.find(
-    (link) => pathname === link.href || pathname.startsWith(`${link.href}/`),
-  );
+  return allNavLinks.find((link) => isActivePath(pathname, link.href, link.exact));
 }
 
-export function isActivePath(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
+export function isActivePath(pathname: string, href: string, exact = false): boolean {
+  return pathname === href || (!exact && pathname.startsWith(`${href}/`));
 }

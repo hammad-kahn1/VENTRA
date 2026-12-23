@@ -28,7 +28,7 @@ export function NavGroup({
   onNavigate,
 }: NavGroupProps) {
   const listId = useId();
-  const hasActiveChild = section.items.some((item) => isActivePath(pathname, item.href));
+  const hasActiveChild = section.items.some((item) => isActivePath(pathname, item.href, item.exact));
   const Icon = section.icon;
 
   // In the icon-only sidebar every child shows as its own icon.
@@ -41,7 +41,7 @@ export function NavGroup({
               href={item.href}
               title={item.title}
               icon={item.icon ?? section.icon}
-              active={isActivePath(pathname, item.href)}
+              active={isActivePath(pathname, item.href, item.exact)}
               collapsed
               onNavigate={onNavigate}
             />
@@ -90,7 +90,7 @@ export function NavGroup({
             <NavItem
               href={item.href}
               title={item.title}
-              active={isActivePath(pathname, item.href)}
+              active={isActivePath(pathname, item.href, item.exact)}
               nested
               onNavigate={onNavigate}
             />
