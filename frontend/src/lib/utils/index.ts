@@ -9,6 +9,8 @@ export function cn(...inputs: ClassValue[]): string {
 export {
   addDaysIso,
   daysBetween,
+  CURRENCY,
+  formatCompactCurrency,
   formatCurrency,
   formatDate,
   formatDateTime,

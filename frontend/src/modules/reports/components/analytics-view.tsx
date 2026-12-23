@@ -10,12 +10,12 @@ import { DateRangeFilter, rangeForPreset, type DateRange } from "@/components/sh
 import { RequirePermission } from "@/components/shared/require-permission";
 import { useInventoryReport, useReport } from "@/lib/api/resources";
 import type { PurchasesReport, SalesReport } from "@/lib/api/types";
-import { formatCurrency, formatQuantity } from "@/lib/utils";
+import { formatCompactCurrency, formatCurrency, formatQuantity } from "@/lib/utils";
 
 import { bucketize } from "../buckets";
 
 const currency = (value: number) => formatCurrency(value);
-const compactCurrency = (value: number) => formatCurrency(value, "USD", true);
+const compactCurrency = (value: number) => formatCompactCurrency(value);
 
 export function AnalyticsView() {
   const { can } = useAuth();

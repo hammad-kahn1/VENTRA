@@ -60,7 +60,7 @@ export function DatePicker<T extends FieldValues>({
                     )}
                   >
                     <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="flex-1 truncate">{value ? format(value, "PPP") : placeholder}</span>
+                    <span className="flex-1 truncate">{value ? format(value, "d MMM yyyy") : placeholder}</span>
                   </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-2">

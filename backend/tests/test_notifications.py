@@ -74,3 +74,12 @@ def test_purchase_submission_notifies_approvers_and_read_all(api) -> None:
 def test_inbox_requires_authentication(api) -> None:
     assert api.client.get("/api/v1/notifications").status_code == 401
     assert api.client.post("/api/v1/notifications/read-all").status_code == 401
+
+
+def test_notification_amounts_are_shown_in_rupees() -> None:
+    from decimal import Decimal
+
+    from app.services.notifications import format_pkr
+
+    assert format_pkr(Decimal("1250000.5")) == "Rs 1,250,000.50"
+    assert format_pkr(Decimal("20")) == "Rs 20.00"
