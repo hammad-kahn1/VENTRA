@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_principal, require_permission
+from app.core.auth import require_permission
 from app.database.session import get_db_session
 from app.models.customer import Customer
 from app.models.identity import User
@@ -70,7 +70,7 @@ def create_customer(
 
 @router.get("", response_model=list[CustomerRead])
 def list_customers(
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("customers:read")),
     session: Session = Depends(get_db_session, scope="function"),
     is_active: bool | None = None,
     q: str | None = Query(default=None, min_length=1, max_length=100),
@@ -98,7 +98,7 @@ def list_customers(
 @router.get("/{customer_id}", response_model=CustomerRead)
 def get_customer(
     customer_id: UUID,
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("customers:read")),
     session: Session = Depends(get_db_session, scope="function"),
 ) -> CustomerRead:
     customer = session.get(Customer, customer_id)

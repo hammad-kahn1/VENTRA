@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from app.core.config import get_settings
 from app.main import app
 from app.models.audit_log import AuditLog
+from app.models.identity import Permission, RolePermission
 from app.models.inventory import InventoryBalance, InventoryTransaction
 from app.models.invoicing import CustomerInvoice, CustomerPayment
 from app.models.sales import SalesOrder
@@ -348,12 +349,22 @@ def _concrete_path(path: str) -> str:
     return re.sub(r"\{[^}]+\}", str(uuid.uuid4()), path)
 
 
+# Routes that must work without a session: first-run setup, sign-in, and
+# completing an administrator-issued password reset link.
+PUBLIC_API_PATHS = {
+    "/api/v1/auth/login",
+    "/api/v1/auth/setup",
+    "/api/v1/auth/setup-status",
+    "/api/v1/auth/reset-password",
+}
+
+
 def test_every_protected_route_rejects_anonymous_and_unprivileged_callers(harness) -> None:
     h = harness
     member = h.member_headers()
     checked_permissions = 0
     for path, route in iter_api_routes_with_paths(app):
-        if path.endswith("/auth/login") or "/health" in path:
+        if path in PUBLIC_API_PATHS or "/health" in path:
             continue
         assert route_requires_authentication(route), f"{path} is not authenticated"
         for method in route.methods:
@@ -370,17 +381,27 @@ def test_every_protected_route_rejects_anonymous_and_unprivileged_callers(harnes
     assert checked_permissions > 60
 
 
-def test_ordinary_user_can_read_master_data_but_not_financials(harness) -> None:
+def test_ordinary_user_needs_read_permissions_for_business_records(harness) -> None:
+    """Signing in grants no business data; each role must be granted reads."""
     h = harness
     admin = h.admin_headers()
     member = h.member_headers()
     _ok(h.client.post("/api/v1/customers", json={"name": "Visible Customer"}, headers=admin), 201)
-    assert h.client.get("/api/v1/customers", headers=member).status_code == 200
-    assert h.client.get("/api/v1/inventory/balances", headers=member).status_code == 200
-    for denied in ("/api/v1/invoices", "/api/v1/payments", "/api/v1/supplier-bills",
+    for denied in ("/api/v1/customers", "/api/v1/suppliers", "/api/v1/quotations",
+                   "/api/v1/sales-orders", "/api/v1/purchase-orders", "/api/v1/goods-receipts",
+                   "/api/v1/inventory/balances", "/api/v1/inventory/transactions",
+                   "/api/v1/invoices", "/api/v1/payments", "/api/v1/supplier-bills",
                    "/api/v1/supplier-payments", "/api/v1/audit-logs", "/api/v1/reports/dashboard",
-                   "/api/v1/users", "/api/v1/roles"):
+                   "/api/v1/users", "/api/v1/roles", "/api/v1/hr/employees", "/api/v1/projects"):
         assert h.client.get(denied, headers=member).status_code == 403, denied
+    # Catalog reference data stays readable by every signed-in employee.
+    assert h.client.get("/api/v1/products", headers=member).status_code == 200
+
+    with h.factory() as session, session.begin():
+        reader = session.scalar(select(Permission).where(Permission.code == "customers:read"))
+        session.add(RolePermission(role_id=h.ids["member_role_id"], permission_id=reader.id))
+    assert h.client.get("/api/v1/customers", headers=member).status_code == 200
+    assert h.client.get("/api/v1/invoices", headers=member).status_code == 403
     assert h.client.post("/api/v1/customers", json={"name": "Nope"}, headers=member).status_code == 403
 
 

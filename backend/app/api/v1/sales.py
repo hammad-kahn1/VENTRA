@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.auth import get_current_principal, require_permission
+from app.core.auth import require_permission
 from app.database.session import get_db_session
 from app.models.catalog import Product
 from app.models.customer import Customer
@@ -33,6 +33,7 @@ from app.schemas.sales import (
     SalesOrderStatusUpdate,
 )
 from app.services.audit import record_audit_event
+from app.services.notifications import notify_permission_holders
 from app.services.sales_fulfillment import cancel_sales_order, fulfil_sales_order
 
 quotations_router = APIRouter()
@@ -188,7 +189,7 @@ def create_quotation(
 
 @quotations_router.get("", response_model=list[QuotationRead])
 def list_quotations(
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("quotations:read")),
     session: Session = Depends(get_db_session, scope="function"),
     customer_id: UUID | None = None,
     quote_status: QuotationStatus | None = Query(default=None, alias="status"),
@@ -211,7 +212,7 @@ def list_quotations(
 @quotations_router.get("/{quotation_id}", response_model=QuotationRead)
 def get_quotation(
     quotation_id: UUID,
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("quotations:read")),
     session: Session = Depends(get_db_session, scope="function"),
 ) -> QuotationRead:
     quotation = session.scalar(
@@ -401,7 +402,7 @@ def convert_quotation(
 
 @sales_orders_router.get("", response_model=list[SalesOrderRead])
 def list_sales_orders(
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("sales_orders:read")),
     session: Session = Depends(get_db_session, scope="function"),
     customer_id: UUID | None = None,
     order_status: SalesOrderStatus | None = Query(default=None, alias="status"),
@@ -424,7 +425,7 @@ def list_sales_orders(
 @sales_orders_router.get("/{sales_order_id}", response_model=SalesOrderRead)
 def get_sales_order(
     sales_order_id: UUID,
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("sales_orders:read")),
     session: Session = Depends(get_db_session, scope="function"),
 ) -> SalesOrderRead:
     sales_order = session.scalar(
@@ -472,6 +473,16 @@ def update_sales_order_status(
         raise _conflict("Sales-order status transition is not allowed.")
     sales_order.status = payload.status
     session.flush()
+    if payload.status == "confirmed":
+        notify_permission_holders(
+            session,
+            "sales_orders:fulfil",
+            category="sales",
+            title=f"{sales_order.order_number} is ready for fulfilment",
+            body="The sales order was confirmed and its stock can be picked.",
+            link="/sales?tab=orders",
+            exclude_user_id=administrator.id,
+        )
     _audit(
         session,
         administrator,

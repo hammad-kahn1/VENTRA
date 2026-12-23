@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_principal, require_permission
+from app.core.auth import require_permission
 from app.database.session import get_db_session
 from app.models.catalog import Product
 from app.models.identity import User
@@ -46,7 +46,7 @@ def _balance_view(session: Session, product_id: UUID) -> InventoryBalanceRead | 
 
 @router.get("/balances", response_model=list[InventoryBalanceRead])
 def list_inventory_balances(
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("inventory:read")),
     session: Session = Depends(get_db_session, scope="function"),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
@@ -74,7 +74,7 @@ def list_inventory_balances(
 @router.get("/balances/{product_id}", response_model=InventoryBalanceRead)
 def get_inventory_balance(
     product_id: UUID,
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("inventory:read")),
     session: Session = Depends(get_db_session, scope="function"),
 ) -> InventoryBalanceRead:
     balance = _balance_view(session, product_id)
@@ -130,7 +130,7 @@ def stock_out(
 
 @router.get("/transactions", response_model=list[InventoryTransactionRead])
 def list_inventory_transactions(
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("inventory:read")),
     session: Session = Depends(get_db_session, scope="function"),
     product_id: UUID | None = None,
     transaction_type: Literal["stock_in", "stock_out"] | None = None,
@@ -154,7 +154,7 @@ def list_inventory_transactions(
 @router.get("/transactions/{transaction_id}", response_model=InventoryTransactionRead)
 def get_inventory_transaction(
     transaction_id: UUID,
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("inventory:read")),
     session: Session = Depends(get_db_session, scope="function"),
 ) -> InventoryTransactionRead:
     record = session.get(InventoryTransaction, transaction_id)

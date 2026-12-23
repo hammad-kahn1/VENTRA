@@ -13,6 +13,33 @@ from app.models.catalog import Product
 from app.models.identity import User
 from app.models.inventory import InventoryBalance, InventoryTransaction
 from app.services.audit import record_audit_event
+from app.services.notifications import notify_permission_holders
+
+
+def _quantity_text(value: Decimal) -> str:
+    text = format(value.normalize(), "f")
+    return text if text != "-0" else "0"
+
+
+def _notify_low_stock(
+    session: Session, product: Product, previous: Decimal, current: Decimal, actor: User
+) -> None:
+    """Alert inventory staff once, when a movement crosses the reorder level."""
+    level = product.reorder_level
+    if level is None or current > level or previous <= level:
+        return
+    out = current <= 0
+    notify_permission_holders(
+        session,
+        "inventory:read",
+        category="inventory",
+        title=f"{'Out of stock' if out else 'Low stock'}: {product.sku} {product.name}",
+        body=(
+            f"On hand {_quantity_text(current)}; reorder level {_quantity_text(level)}."
+        ),
+        link="/inventory?tab=balances",
+        exclude_user_id=None if out else actor.id,
+    )
 
 
 def post_stock_movement(
@@ -75,6 +102,9 @@ def post_stock_movement(
             status_code=status.HTTP_409_CONFLICT,
             detail="Insufficient inventory for this stock-out.",
         )
+
+    if transaction_type == "stock_out":
+        _notify_low_stock(session, product, new_quantity + quantity, new_quantity, actor)
 
     transaction = InventoryTransaction(
         product_id=product.id,

@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
-import { salesModule } from "@/modules/sales";
+import { SalesView } from "@/modules/sales/components/sales-view";
 
 export const metadata: Metadata = { title: "Sales" };
 
 export default function SalesPage() {
-  return <ModulePlaceholder info={salesModule} />;
+  return <SalesView />;
 }

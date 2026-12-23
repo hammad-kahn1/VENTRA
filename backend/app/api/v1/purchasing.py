@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.auth import get_current_principal, require_permission
+from app.core.auth import require_permission
 from app.database.session import get_db_session
 from app.models.catalog import Product
 from app.models.identity import User
@@ -30,6 +30,7 @@ from app.schemas.purchasing import (
     PurchaseOrderUpdate,
 )
 from app.services.audit import record_audit_event
+from app.services.notifications import notify_permission_holders
 from app.services.purchasing import create_goods_receipt
 
 purchase_orders_router = APIRouter()
@@ -190,7 +191,7 @@ def create_purchase_order(
 
 @purchase_orders_router.get("", response_model=list[PurchaseOrderRead])
 def list_purchase_orders(
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("purchase_orders:read")),
     session: Session = Depends(get_db_session, scope="function"),
     supplier_id: UUID | None = None,
     order_status: PurchaseOrderStatus | None = Query(default=None, alias="status"),
@@ -213,7 +214,7 @@ def list_purchase_orders(
 @purchase_orders_router.get("/{purchase_order_id}", response_model=PurchaseOrderRead)
 def get_purchase_order(
     purchase_order_id: UUID,
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("purchase_orders:read")),
     session: Session = Depends(get_db_session, scope="function"),
 ) -> PurchaseOrderRead:
     order = session.scalar(
@@ -298,6 +299,15 @@ def submit_purchase_order(
     order.status = "submitted"
     order.submitted_at = datetime.now(timezone.utc)
     session.flush()
+    notify_permission_holders(
+        session,
+        "purchase_orders:approve",
+        category="purchasing",
+        title=f"{order.order_number} is awaiting approval",
+        body=f"Submitted purchase order totalling {order.total_amount}.",
+        link="/purchases?tab=orders",
+        exclude_user_id=administrator.id,
+    )
     _audit(
         session,
         administrator,
@@ -391,12 +401,23 @@ def receive_goods(
     )
     if replay:
         response.status_code = status.HTTP_200_OK
+    else:
+        order = session.get(PurchaseOrder, purchase_order_id)
+        notify_permission_holders(
+            session,
+            "supplier_bills:create",
+            category="purchasing",
+            title=f"Goods received for {order.order_number}",
+            body=f"Receipt {receipt.receipt_number} was posted to inventory and can now be billed.",
+            link="/accounting?tab=bills",
+            exclude_user_id=administrator.id,
+        )
     return GoodsReceiptRead.model_validate(receipt)
 
 
 @goods_receipts_router.get("", response_model=list[GoodsReceiptRead])
 def list_goods_receipts(
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("goods_receipts:read")),
     session: Session = Depends(get_db_session, scope="function"),
     purchase_order_id: UUID | None = None,
     limit: int = Query(default=50, ge=1, le=100),
@@ -416,7 +437,7 @@ def list_goods_receipts(
 @goods_receipts_router.get("/{receipt_id}", response_model=GoodsReceiptRead)
 def get_goods_receipt(
     receipt_id: UUID,
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("goods_receipts:read")),
     session: Session = Depends(get_db_session, scope="function"),
 ) -> GoodsReceiptRead:
     receipt = session.scalar(

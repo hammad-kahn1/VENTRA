@@ -8,9 +8,11 @@ from app.api.v1 import (
     catalog,
     company_profile,
     customers,
+    hr,
     inventory,
     invoices,
     notifications,
+    projects,
     purchasing,
     roles,
     reports,
@@ -54,6 +56,8 @@ api_router.include_router(company_profile.router, prefix="/company-profile", tag
 api_router.include_router(users.router, prefix="/users", tags=["users"])
 api_router.include_router(roles.router, tags=["roles", "permissions"])
 api_router.include_router(reports.router, prefix="/reports", tags=["reports"])
+api_router.include_router(hr.router, prefix="/hr", tags=["hr"])
+api_router.include_router(projects.router, prefix="/projects", tags=["projects"])
 
 
 @api_router.get("/health", tags=["health"])

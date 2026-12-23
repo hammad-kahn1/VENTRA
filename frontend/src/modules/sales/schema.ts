@@ -1,34 +1,60 @@
 import { z } from "zod";
 
-import { optionalText } from "@/lib/validations/common";
+export const customerSchema = z.object({
+  name: z.string().trim().min(1, "Enter a customer name.").max(200, "Use 200 characters or fewer."),
+  contact_person: z.string().trim().max(200, "Use 200 characters or fewer."),
+  email: z.string().trim().max(320, "Use 320 characters or fewer.").refine(
+    (value) => value === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+    "Enter a valid email address.",
+  ),
+  phone: z.string().trim().max(50, "Use 50 characters or fewer."),
+  billing_address: z.string().trim().max(2000, "Use 2,000 characters or fewer."),
+  shipping_address: z.string().trim().max(2000, "Use 2,000 characters or fewer."),
+  tax_id: z.string().trim().max(100, "Use 100 characters or fewer."),
+  registration_number: z.string().trim().max(100, "Use 100 characters or fewer."),
+  notes: z.string().trim().max(4000, "Use 4,000 characters or fewer."),
+});
 
-export const salesOrderSchema = z
-  .object({
-    customerId: z.string().min(1, "Choose a customer."),
-    reference: optionalText("Customer reference", 60),
-    orderDate: z.date({ error: "Choose the order date." }),
-    deliveryDate: z.date().optional(),
-    priority: z.enum(["low", "normal", "high"], { error: "Choose a priority." }),
-    notes: optionalText("Notes", 500),
-  })
-  .refine((value) => !value.deliveryDate || value.deliveryDate >= value.orderDate, {
-    path: ["deliveryDate"],
-    message: "Delivery date can't be before the order date.",
-  });
+export const quotationSchema = z.object({
+  customer_id: z.string().min(1, "Choose an active customer."),
+  valid_until: z.string().refine((value) => {
+    if (value === "") return true;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const timestamp = Date.parse(`${value}T00:00:00.000Z`);
+    return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+  }, "Enter a valid date."),
+  notes: z.string().trim().max(4000, "Use 4,000 characters or fewer."),
+  lines: z.array(z.object({
+    product_id: z.string().min(1, "Choose a product."),
+    quantity: z.string().trim()
+      .regex(/^\d+(?:\.\d{1,3})?$/, "Use up to 3 decimal places for quantity.")
+      .transform(Number)
+      .pipe(z.number().positive("Enter a quantity greater than zero.").max(999_999_999.999)),
+    unit_price: z.string().trim()
+      .regex(/^\d+(?:\.\d{1,2})?$/, "Use up to 2 decimal places for price.")
+      .transform(Number)
+      .pipe(z.number().min(0, "Price cannot be negative.").max(999_999_999_999.99)),
+  })).min(1, "Add at least one line item.").max(100, "A quotation can have at most 100 lines."),
+});
 
-export type SalesOrderFormInput = z.input<typeof salesOrderSchema>;
-export type SalesOrderFormValues = z.output<typeof salesOrderSchema>;
+export type CustomerFormValues = z.input<typeof customerSchema>;
+export type QuotationFormValues = z.input<typeof quotationSchema>;
 
-export const demoCustomers = [
-  { value: "c-northwind", label: "Northwind Traders" },
-  { value: "c-contoso", label: "Contoso Ltd" },
-  { value: "c-fabrikam", label: "Fabrikam Inc" },
-  { value: "c-adventure", label: "Adventure Works" },
-  { value: "c-litware", label: "Litware Partners" },
-];
+export const emptyCustomerForm: CustomerFormValues = {
+  name: "",
+  contact_person: "",
+  email: "",
+  phone: "",
+  billing_address: "",
+  shipping_address: "",
+  tax_id: "",
+  registration_number: "",
+  notes: "",
+};
 
-export const priorityOptions = [
-  { value: "low", label: "Low" },
-  { value: "normal", label: "Normal" },
-  { value: "high", label: "High" },
-];
+export const emptyQuotationForm: QuotationFormValues = {
+  customer_id: "",
+  valid_until: "",
+  notes: "",
+  lines: [{ product_id: "", quantity: "1", unit_price: "0" }],
+};

@@ -1,78 +1,129 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useState } from "react";
 
-import { FormActions, SelectField, TextInput } from "@/components/forms";
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { toast } from "@/components/ui/sonner";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ApiError, apiFetch } from "@/lib/api/client";
 
-import { useCreateCustomer } from "../api";
-import { customerSchema, segmentOptions, type CustomerFormValues } from "../schema";
+import { customerSchema, emptyCustomerForm, type CustomerFormValues } from "../schema";
+import type { Customer, CustomerInput } from "../types";
 
-const defaults: CustomerFormValues = {
-  name: "",
-  contact: "",
-  email: "",
-  phone: "",
-  city: "",
-  segment: "Mid-market",
-};
-
-export function CustomerFormDialog({
-  open,
-  onOpenChange,
-}: {
+interface CustomerFormDialogProps {
   open: boolean;
+  customer: Customer | null;
   onOpenChange: (open: boolean) => void;
-}) {
-  const createCustomer = useCreateCustomer();
-  const { control, handleSubmit, reset, formState } = useForm<CustomerFormValues>({
-    resolver: zodResolver(customerSchema),
-    defaultValues: defaults,
-  });
+  onSaved: (customer: Customer) => void;
+}
 
-  function close() {
-    onOpenChange(false);
-    reset(defaults);
-    createCustomer.reset();
+export function CustomerFormDialog({ open, customer, onOpenChange, onSaved }: CustomerFormDialogProps) {
+  const [values, setValues] = useState<CustomerFormValues>(() => customer ? {
+    name: customer.name,
+    contact_person: customer.contact_person ?? "",
+    email: customer.email ?? "",
+    phone: customer.phone ?? "",
+    billing_address: customer.billing_address ?? "",
+    shipping_address: customer.shipping_address ?? "",
+    tax_id: customer.tax_id ?? "",
+    registration_number: customer.registration_number ?? "",
+    notes: customer.notes ?? "",
+  } : emptyCustomerForm);
+  const [error, setError] = useState("");
+  const [fieldError, setFieldError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  function update<K extends keyof CustomerFormValues>(key: K, value: CustomerFormValues[K]) {
+    setValues((current) => ({ ...current, [key]: value }));
   }
 
-  async function onSubmit(values: CustomerFormValues) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    const parsed = customerSchema.safeParse(values);
+    if (!parsed.success) {
+      setFieldError(parsed.error.issues[0]?.message ?? "Check the customer details.");
+      return;
+    }
+    setFieldError("");
+    const clean = parsed.data;
+    const body: CustomerInput = {
+      name: clean.name,
+      contact_person: clean.contact_person || null,
+      email: clean.email || null,
+      phone: clean.phone || null,
+      billing_address: clean.billing_address || null,
+      shipping_address: clean.shipping_address || null,
+      tax_id: clean.tax_id || null,
+      registration_number: clean.registration_number || null,
+      notes: clean.notes || null,
+    };
+    setSaving(true);
     try {
-      const customer = await createCustomer.mutateAsync(values);
-      toast.success("Customer added", { description: customer.name });
-      close();
-    } catch {
-      // The inline alert below shows the failure; the form keeps its values.
+      const saved = await apiFetch<Customer>(customer ? `customers/${customer.id}` : "customers", {
+        method: customer ? "PUT" : "POST",
+        body,
+      });
+      onSaved(saved);
+      onOpenChange(false);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Customer details could not be saved.");
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (formState.isSubmitting ? undefined : next ? onOpenChange(true) : close())}>
-      <DialogContent className="max-w-xl">
+    <Dialog open={open} onOpenChange={(next) => (saving ? undefined : onOpenChange(next))}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Add customer</DialogTitle>
-          <DialogDescription>Customers can be invoiced and appear in sales orders.</DialogDescription>
+          <DialogTitle>{customer ? "Edit customer" : "Add customer"}</DialogTitle>
+          <DialogDescription>Maintain the customer record used by quotations and sales orders.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4">
-          {createCustomer.isError ? (
-            <Alert tone="danger" title="The customer wasn't saved">
-              Please try again.
-            </Alert>
-          ) : null}
+        <form className="grid gap-4" onSubmit={submit} noValidate>
+          {error ? <Alert tone="danger" title="Customer could not be saved">{error}</Alert> : null}
+          {fieldError ? <p className="text-sm text-danger" role="alert">{fieldError}</p> : null}
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextInput control={control} name="name" label="Company name" required autoComplete="organization" className="sm:col-span-2" />
-            <TextInput control={control} name="contact" label="Contact name" required autoComplete="name" />
-            <TextInput control={control} name="email" label="Email" type="email" required autoComplete="email" />
-            <TextInput control={control} name="phone" label="Phone" type="tel" autoComplete="tel" />
-            <TextInput control={control} name="city" label="City" autoComplete="address-level2" />
-            <SelectField control={control} name="segment" label="Segment" options={segmentOptions} required />
+            <Field label="Customer name" className="sm:col-span-2">
+              <Input autoComplete="organization" maxLength={200} required value={values.name} onChange={(e) => update("name", e.target.value)} />
+            </Field>
+            <Field label="Contact person">
+              <Input autoComplete="name" maxLength={200} value={values.contact_person} onChange={(e) => update("contact_person", e.target.value)} />
+            </Field>
+            <Field label="Email">
+              <Input type="email" autoComplete="email" maxLength={320} value={values.email} onChange={(e) => update("email", e.target.value)} />
+            </Field>
+            <Field label="Phone">
+              <Input type="tel" autoComplete="tel" maxLength={50} value={values.phone} onChange={(e) => update("phone", e.target.value)} />
+            </Field>
+            <Field label="Tax ID">
+              <Input maxLength={100} value={values.tax_id} onChange={(e) => update("tax_id", e.target.value)} />
+            </Field>
+            <Field label="Registration number">
+              <Input maxLength={100} value={values.registration_number} onChange={(e) => update("registration_number", e.target.value)} />
+            </Field>
+            <Field label="Billing address" className="sm:col-span-2">
+              <Textarea rows={2} maxLength={2000} value={values.billing_address} onChange={(e) => update("billing_address", e.target.value)} />
+            </Field>
+            <Field label="Shipping address" className="sm:col-span-2">
+              <Textarea rows={2} maxLength={2000} value={values.shipping_address} onChange={(e) => update("shipping_address", e.target.value)} />
+            </Field>
+            <Field label="Notes" className="sm:col-span-2">
+              <Textarea rows={3} maxLength={4000} value={values.notes} onChange={(e) => update("notes", e.target.value)} />
+            </Field>
           </div>
-          <FormActions submitLabel="Add customer" isSubmitting={formState.isSubmitting} onCancel={close} className="pt-2" />
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" loading={saving}>{customer ? "Save changes" : "Add customer"}</Button>
+          </div>
         </form>
       </DialogContent>
     </Dialog>
   );
+}
+
+function Field({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+  return <label className={className}><span className="mb-1.5 block text-sm font-medium">{label}</span>{children}</label>;
 }

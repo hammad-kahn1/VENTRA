@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_principal, require_permission
+from app.core.auth import require_permission
 from app.database.session import get_db_session
 from app.models.identity import User
 from app.models.supplier import Supplier
@@ -70,7 +70,7 @@ def create_supplier(
 
 @router.get("", response_model=list[SupplierRead])
 def list_suppliers(
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("suppliers:read")),
     session: Session = Depends(get_db_session, scope="function"),
     is_active: bool | None = None,
     q: str | None = Query(default=None, min_length=1, max_length=100),
@@ -98,7 +98,7 @@ def list_suppliers(
 @router.get("/{supplier_id}", response_model=SupplierRead)
 def get_supplier(
     supplier_id: UUID,
-    _principal=Depends(get_current_principal),
+    _principal=Depends(require_permission("suppliers:read")),
     session: Session = Depends(get_db_session, scope="function"),
 ) -> SupplierRead:
     supplier = session.get(Supplier, supplier_id)

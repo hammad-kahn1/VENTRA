@@ -19,3 +19,19 @@ def _reset_login_throttle():
     login_throttle.reset()
     yield
     login_throttle.reset()
+
+
+@pytest.fixture
+def api(monkeypatch: pytest.MonkeyPatch):
+    """An isolated SQLite-backed API with an all-permission admin and a plain member."""
+    from app.core.config import get_settings
+    from app.main import app
+    from support import build_harness
+
+    monkeypatch.setenv("JWT_SECRET_KEY", secrets.token_urlsafe(48))
+    get_settings.cache_clear()
+    built, engine = build_harness(app)
+    yield built
+    app.dependency_overrides.clear()
+    engine.dispose()
+    get_settings.cache_clear()

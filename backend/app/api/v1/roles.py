@@ -24,6 +24,9 @@ from app.services.audit import record_audit_event, record_role_permission_change
 
 router = APIRouter()
 
+# Every account holds this role; users.register_user looks it up by name.
+BASE_ROLE_NAME = "user"
+
 
 def _role_read(session: Session, role: Role) -> RoleRead:
     codes = session.scalars(
@@ -74,6 +77,8 @@ def create_role(
 ) -> RoleRead:
     if payload.name.casefold() == "admin":
         raise HTTPException(status_code=409, detail="The administrator role name is reserved.")
+    if payload.name.casefold() == BASE_ROLE_NAME:
+        raise HTTPException(status_code=409, detail="The standard user role name is reserved.")
     if session.scalar(select(Role.id).where(func.lower(Role.name) == payload.name.casefold())):
         raise HTTPException(status_code=409, detail="A role with this name already exists.")
     role = Role(name=payload.name, description=payload.description)
@@ -111,6 +116,11 @@ def update_role(
         raise HTTPException(status_code=409, detail="The administrator role cannot be renamed.")
     if payload.name.casefold() == "admin" and role.name.casefold() != "admin":
         raise HTTPException(status_code=409, detail="The administrator role name is reserved.")
+    # Account provisioning finds the base role by name, so it must keep it.
+    if role.name == BASE_ROLE_NAME and payload.name != role.name:
+        raise HTTPException(status_code=409, detail="The standard user role cannot be renamed.")
+    if payload.name.casefold() == BASE_ROLE_NAME and role.name != BASE_ROLE_NAME:
+        raise HTTPException(status_code=409, detail="The standard user role name is reserved.")
     duplicate = session.scalar(
         select(Role.id).where(func.lower(Role.name) == payload.name.casefold(), Role.id != role.id)
     )

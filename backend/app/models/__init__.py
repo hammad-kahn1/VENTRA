@@ -1,6 +1,17 @@
 """SQLAlchemy models, imported here for Alembic metadata discovery."""
 
-from app.models.identity import Permission, RevokedToken, Role, RolePermission, User, UserRole
+from app.models.identity import (
+    PasswordResetToken,
+    Permission,
+    RevokedToken,
+    Role,
+    RolePermission,
+    User,
+    UserRole,
+)
+from app.models.notification import Notification
+from app.models.hr import Department, Employee, LeaveRequest
+from app.models.projects import Project, ProjectTask
 from app.models.notification_preferences import UserNotificationPreferences
 from app.models.company_profile import CompanyProfile
 from app.models.audit_log import AuditLog
@@ -36,6 +47,13 @@ from app.models.supplier_billing import (
 )
 
 __all__ = [
+    "PasswordResetToken",
+    "Notification",
+    "Department",
+    "Employee",
+    "LeaveRequest",
+    "Project",
+    "ProjectTask",
     "CompanyProfile",
     "AuditLog",
     "Product",

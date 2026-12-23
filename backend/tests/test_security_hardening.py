@@ -399,7 +399,9 @@ def test_user_listing_requires_permission_and_hides_secrets(harness) -> None:
     assert listing.status_code == 200
     assert {row["email"] for row in listing.json()} == {harness.admin_email, harness.member_email}
     for row in listing.json():
-        assert set(row) == {"id", "email", "is_active", "created_at"}
+        assert set(row) == {
+            "id", "email", "full_name", "job_title", "phone", "is_active", "role_names", "created_at",
+        }
     detail = harness.client.get(f"/api/v1/users/{harness.ids['member_id']}", headers=admin)
     assert detail.status_code == 200
     assert "hashed_password" not in detail.text and "token_version" not in detail.text

@@ -119,7 +119,7 @@ with a message that never includes secret values.
 ## Database and migrations
 
 Database access is lazy: importing or starting the API does not connect.
-The migration history is linear. The current head is **`20261220_18`**:
+The migration history is linear. The current head is **`20261223_22`**:
 
 | Revision | Purpose |
 | --- | --- |
@@ -131,6 +131,10 @@ The migration history is linear. The current head is **`20261220_18`**:
 | `20261219_16` | `users.token_version` and `users:read` / `users:manage` permissions |
 | `20261219_17` | Fixes the invoice and supplier-bill integrity trigger functions (see below) |
 | `20261220_18` | Adds per-account email and in-app notification preferences |
+| `20261223_19` | Employee profile fields on users, `password_reset_tokens`, explicit read permissions, the five standard roles |
+| `20261223_20` | In-app `notifications` |
+| `20261223_21` | HR: departments, employees, leave requests; `hr:*` and `leave:approve` |
+| `20261223_22` | Projects and project tasks; `projects:read` / `projects:manage` |
 
 The repository head says nothing about which revision any particular database
 is at. Check before changing anything:
@@ -192,6 +196,14 @@ existing sessions. It does not create accounts or change roles.
   revocation records are purged on logout and password change.
 - `POST /auth/change-password` requires the current password, then increments
   the token version, which invalidates **all** of the user's tokens.
+- `POST /auth/refresh` [auth] exchanges a valid token for a fresh one and
+  revokes the old `jti`; the web client refreshes shortly before expiry and
+  signs out after 30 minutes of inactivity.
+- Password reset: `POST /users/{id}/password-reset-link` [users:manage]
+  returns a single-use token (stored only as a SHA-256 digest, 24-hour
+  lifetime, earlier tokens for that user deleted). Public
+  `POST /auth/reset-password` consumes it, increments the token version and
+  is audited. No email is sent; the administrator shares the link.
 - Deactivating a user also increments the token version, so reactivation does
   not revive old tokens.
 - Failed logins are throttled per account (hashed email): after
@@ -205,12 +217,19 @@ Permissions are checked against live database rows on every request. Seeded
 roles:
 
 - **admin**: every permission, including `rbac:manage`.
-- **user**: `users:read:self` only.
+- **user**: `users:read:self` only; every account holds it. Its name is
+  reserved because provisioning looks it up.
+- **salesperson**, **accountant**, **inventory_manager**,
+  **purchasing_officer**, **hr_manager**: created by `20261223_19` when absent;
+  their grants are defined in `app/core/role_catalog.py` (a test checks the
+  migration matches it). Existing roles with those names are left untouched.
 
-Authenticated users can read master data and operational documents
-(catalog, inventory, customers, suppliers, quotations, orders, receipts,
-company profile). Writes, financial documents, reports, users, roles, and
-audit logs require explicit permissions. Administrators can create roles and
+Catalog reads (products, categories, units) and the company profile are open
+to every authenticated user. Business records need the matching read
+permission: `customers:read`, `suppliers:read`, `quotations:read`,
+`sales_orders:read`, `purchase_orders:read`, `goods_receipts:read`,
+`inventory:read`. Writes, financial documents, reports, HR, projects, users,
+roles and audit logs require explicit permissions. Administrators can create roles and
 grant permissions (including three-part report codes such as
 `reports:sales:read`). `rbac:manage` cannot be granted to non-admin roles or
 revoked from `admin`.
@@ -222,7 +241,7 @@ row, so concurrent requests cannot both succeed.
 
 ## API reference
 
-All routes except health and login require `Authorization: Bearer <token>`.
+All routes except health, setup status, setup, login and reset-password require `Authorization: Bearer <token>`.
 Paths below omit the `/api/v1` prefix. The permission each route enforces is
 given in brackets; "auth" means any authenticated user.
 
@@ -235,12 +254,23 @@ given in brackets; "auth" means any authenticated user.
 - `GET /api/v1/health`: versioned liveness.
 
 **Auth and users**
-- `POST /auth/login`, `POST /auth/logout` [auth],
-  `POST /auth/change-password` [auth], `GET /auth/me` [users:read:self]
+- `POST /auth/login`, `POST /auth/logout` [auth], `POST /auth/refresh` [auth],
+  `POST /auth/change-password` [auth], `POST /auth/reset-password` (public)
+- `GET /auth/me` [users:read:self]: profile, role names and permission codes;
+  `PUT /auth/me` [users:read:self]: own `full_name` and `phone`
+- `GET /notifications`, `GET /notifications/unread-count`,
+  `POST /notifications/read-all`, `POST /notifications/{id}/read` [auth]: own
+  notifications only. Created by the server for low stock, PO submission,
+  goods receipts, sales-order confirmation, payments, leave and task events;
+  respects `in_app_enabled`; never sent to the actor.
 - `GET/PUT /notifications/preferences` [auth]: read or update only the
   authenticated account's email and in-app channel choices
-- `POST /users` [users:create]; `GET /users`, `GET /users/{id}` [users:read]
-- `POST /users/{id}/deactivate`, `POST /users/{id}/activate` [users:manage]
+- `POST /users` [users:create] with optional `full_name`, `job_title`,
+  `phone` and `role_ids` (role assignment additionally needs `rbac:manage`);
+  `GET /users` (optional `q`), `GET /users/{id}` [users:read]
+- `PUT /users/{id}` [users:manage]: profile fields;
+  `POST /users/{id}/deactivate`, `POST /users/{id}/activate`,
+  `POST /users/{id}/password-reset-link` [users:manage]
 
 **Roles and permissions** [rbac:manage]
 - `GET/POST /roles`, `GET/PUT /roles/{id}`
@@ -259,34 +289,34 @@ given in brackets; "auth" means any authenticated user.
 - Products may set `reorder_level` (inventory-tracked products only).
 
 **Inventory** (single location)
-- `GET /inventory/balances`, `GET /inventory/balances/{product_id}` [auth]
+- `GET /inventory/balances`, `GET /inventory/balances/{product_id}` [inventory:read]
 - `POST /inventory/stock-in` [inventory:stock_in],
   `POST /inventory/stock-out` [inventory:stock_out]: stock-out never drives a
   balance negative (409).
-- `GET /inventory/transactions`, `GET /inventory/transactions/{id}` [auth]
+- `GET /inventory/transactions`, `GET /inventory/transactions/{id}` [inventory:read]
 
 **Suppliers and customers**
-- `GET` list/detail [auth]; `POST` [`*:create`]; `PUT /{id}` [`*:update`];
+- `GET` list/detail [`customers:read` / `suppliers:read`]; `POST` [`*:create`]; `PUT /{id}` [`*:update`];
   `PATCH /{id}/deactivate` or `DELETE /{id}` soft-deactivates [`*:deactivate`]
 
 **Sales**
-- Quotations: `GET` [auth], `POST` [quotations:create],
+- Quotations: `GET` [quotations:read], `POST` [quotations:create],
   `PUT /{id}` [quotations:update], `PATCH /{id}/status` [quotations:change_status]
   (draft→sent→accepted/rejected/expired),
   `POST /{id}/convert` [quotations:convert + sales_orders:create] (accepted
   quotations only, once).
-- Sales orders: `GET` [auth]; `PATCH /{id}/status` [sales_orders:change_status]
+- Sales orders: `GET` [sales_orders:read]; `PATCH /{id}/status` [sales_orders:change_status]
   (pending→confirmed); `POST /{id}/fulfil` [sales_orders:fulfil] deducts
   tracked stock atomically; `POST /{id}/cancel` [sales_orders:cancel] reverses
   fulfilment stock. Orders with a non-cancelled invoice cannot be cancelled.
 
 **Purchasing**
-- `GET /purchase-orders` [auth], `POST` [purchase_orders:create],
+- `GET /purchase-orders` [purchase_orders:read], `POST` [purchase_orders:create],
   `PUT /{id}` [purchase_orders:update], `POST /{id}/submit`, `/approve`,
   `/cancel` [respective permissions].
 - `POST /purchase-orders/{id}/receipts` [goods_receipts:create] with
   `Idempotency-Key`: partial receipts supported; posts stock-in atomically.
-- `GET /goods-receipts`, `GET /goods-receipts/{id}` [auth]
+- `GET /goods-receipts`, `GET /goods-receipts/{id}` [goods_receipts:read]
 
 **Customer invoicing**
 - `POST /invoices/from-sales-order/{sales_order_id}` [invoices:create]
@@ -317,6 +347,28 @@ given in brackets; "auth" means any authenticated user.
 - `GET /reports/inventory` [reports:inventory:read]: stock, low-stock, and
   movements.
 - `GET /reports/dashboard` [reports:dashboard:read]
+
+**HR**
+- `GET /hr/departments` [hr:read], `POST`, `PUT /{id}` [hr:manage]
+- `GET /hr/employees` (filters `q`, `department_id`, `status`), `GET /{id}`
+  [hr:read]; `POST`, `PUT /{id}` [hr:manage]. An employee may be linked to one
+  sign-in account.
+- `GET /hr/leave-requests` [hr:read]; `POST` [hr:manage];
+  `POST /{id}/approve`, `POST /{id}/reject` [leave:approve] (never on your own
+  request); `POST /{id}/cancel` [hr:manage]. Overlapping pending or approved
+  leave returns 409; days are calendar days.
+- Self service [auth, linked employee]: `GET /hr/me`,
+  `GET/POST /hr/me/leave-requests`, `POST /hr/me/leave-requests/{id}/cancel`.
+
+**Projects**
+- `GET /projects` (filters `q`, `status`, `customer_id`), `GET /{id}`
+  [projects:read]; `POST`, `PUT /{id}` [projects:manage]
+- `GET /projects/{id}/tasks` [projects:read]; `POST`, `PUT /{task_id}`,
+  `DELETE /{task_id}` [projects:manage]. Completed or cancelled projects lock
+  their tasks (409); assignees must be active users.
+- `GET /projects/my-tasks` [auth]: the caller's tasks with project code, name
+  and status; `POST /projects/my-tasks/{id}/status` [auth, assignee only]
+  changes only the status and notifies the project manager on completion.
 
 Every response carries `X-Request-ID` (an inbound well-formed value is echoed,
 otherwise one is generated) and security headers (`nosniff`, `DENY` framing,
@@ -444,9 +496,10 @@ engine hides bound SQL parameters from error messages.
   not shared across instances. A shared store would be needed for strict
   global limits.
 - Sales report "fulfilment date" uses the sales order's last update time.
-- Users cannot reset forgotten passwords; an administrator must create a new
-  account or a database operator must intervene. No email or MFA flows exist.
-- No refresh tokens; clients re-authenticate when the access token expires.
+- No email delivery: password resets rely on administrator-issued links and
+  notifications are in-app only. No MFA.
+- Token refresh extends a live session only; an expired access token still
+  requires signing in again.
 - The PostgreSQL suite has been verified locally on PostgreSQL 16 and 17,
   and on PostgreSQL 17 through PgBouncer 1.25 in transaction mode. That
   covered both prepared-statement support (as Neon's pooler provides) and,
