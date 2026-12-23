@@ -1,44 +1,58 @@
 "use client";
 
-import { ArrowRightLeft, Check, FileText, Plus, UserRound, X } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { ArrowRightLeft, Check, Download, FileText, PackageCheck, Plus, Receipt, X } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { useAuth } from "@/components/shared/auth-provider";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DetailList, DetailPanel } from "@/components/shared/detail-panel";
+import { DocumentLines } from "@/components/shared/document-lines";
 import { EmptyState } from "@/components/shared/empty-state";
+import { Field } from "@/components/shared/field";
+import { FormDialog } from "@/components/shared/form-dialog";
+import { RequirePermission } from "@/components/shared/require-permission";
+import { StatCard } from "@/components/shared/stat-card";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { DataTable } from "@/components/tables/data-table";
 import { dataTableColumnHelper } from "@/components/tables/table-features";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/shared/status-badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/sonner";
-import { ApiError, apiFetch } from "@/lib/api/client";
-import { formatCurrency, formatDate } from "@/lib/utils";
-
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { errorMessage, useAction } from "@/hooks/use-action";
+import { apiFetch } from "@/lib/api/client";
 import {
+  keys,
+  useCustomers,
+  useInvalidate,
+  useInvoices,
+  useProducts,
   useQuotations,
-  useSalesCustomers,
   useSalesOrders,
-  useSalesProducts,
-} from "../api";
-import type { Customer, Quotation, SalesOrder } from "../types";
-import { CustomerFormDialog } from "./customer-form-dialog";
+} from "@/lib/api/resources";
+import type { Invoice, Product, Quotation, SalesLine, SalesOrder } from "@/lib/api/types";
+import {
+  addDaysIso,
+  downloadCsv,
+  formatCurrency,
+  formatDate,
+  formatMoney,
+  formatQuantity,
+  humanize,
+  sumMoney,
+  todayIso,
+} from "@/lib/utils";
+
 import { QuotationFormDialog } from "./quotation-form-dialog";
 
-type SalesTab = "quotations" | "orders" | "customers";
 type QuotationRow = Quotation & { customer_name: string };
-type OrderRow = SalesOrder & { customer_name: string };
-const EMPTY_CUSTOMERS: Customer[] = [];
-const EMPTY_QUOTATIONS: Quotation[] = [];
-const EMPTY_ORDERS: SalesOrder[] = [];
+type OrderRow = SalesOrder & { customer_name: string; invoice_number: string | null };
 
 const quoteHelper = dataTableColumnHelper<QuotationRow>();
 const orderHelper = dataTableColumnHelper<OrderRow>();
-const customerHelper = dataTableColumnHelper<Customer>();
 
 const quotationColumns = quoteHelper.columns([
   quoteHelper.accessor("quote_number", {
@@ -46,9 +60,22 @@ const quotationColumns = quoteHelper.columns([
     cell: (info) => <span className="font-medium text-foreground">{info.getValue()}</span>,
   }),
   quoteHelper.accessor("customer_name", { header: "Customer" }),
-  quoteHelper.accessor("status", { header: "Status", cell: (info) => <StatusBadge status={info.getValue()} />, filterFn: "equalsString" }),
-  quoteHelper.accessor("valid_until", { header: "Valid until", cell: (info) => info.getValue() ? formatDate(info.getValue() as string, "short") : "—" }),
-  quoteHelper.accessor("total_amount", { header: "Total", cell: (info) => formatCurrency(Number(info.getValue())), meta: { align: "right" } }),
+  quoteHelper.accessor("status", {
+    header: "Status",
+    cell: (info) => <StatusBadge status={humanize(info.getValue())} />,
+    filterFn: "equalsString",
+  }),
+  quoteHelper.accessor("valid_until", {
+    header: "Valid until",
+    cell: (info) => (info.getValue() ? formatDate(info.getValue() as string, "short") : "—"),
+  }),
+  quoteHelper.accessor("created_at", { header: "Created", cell: (info) => formatDate(info.getValue(), "short") }),
+  quoteHelper.accessor((row) => Number(row.total_amount), {
+    id: "total",
+    header: "Total",
+    cell: (info) => formatCurrency(info.getValue()),
+    meta: { align: "right" },
+  }),
 ]);
 
 const orderColumns = orderHelper.columns([
@@ -57,454 +84,469 @@ const orderColumns = orderHelper.columns([
     cell: (info) => <span className="font-medium text-foreground">{info.getValue()}</span>,
   }),
   orderHelper.accessor("customer_name", { header: "Customer" }),
-  orderHelper.accessor("status", { header: "Status", cell: (info) => <StatusBadge status={info.getValue()} />, filterFn: "equalsString" }),
+  orderHelper.accessor("status", {
+    header: "Status",
+    cell: (info) => <StatusBadge status={humanize(info.getValue())} />,
+    filterFn: "equalsString",
+  }),
+  orderHelper.accessor("invoice_number", { header: "Invoice", cell: (info) => info.getValue() ?? "—" }),
   orderHelper.accessor("created_at", { header: "Created", cell: (info) => formatDate(info.getValue(), "short") }),
-  orderHelper.accessor("total_amount", { header: "Total", cell: (info) => formatCurrency(Number(info.getValue())), meta: { align: "right" } }),
+  orderHelper.accessor((row) => Number(row.total_amount), {
+    id: "total",
+    header: "Total",
+    cell: (info) => formatCurrency(info.getValue()),
+    meta: { align: "right" },
+  }),
 ]);
 
-const customerColumns = customerHelper.columns([
-  customerHelper.accessor("name", {
-    header: "Customer",
-    cell: (info) => <span className="font-medium text-foreground">{info.getValue()}</span>,
-  }),
-  customerHelper.accessor("contact_person", { header: "Contact", cell: (info) => info.getValue() || "—" }),
-  customerHelper.accessor("email", { header: "Email", cell: (info) => info.getValue() || "—" }),
-  customerHelper.accessor("phone", { header: "Phone", cell: (info) => info.getValue() || "—" }),
-  customerHelper.accessor("is_active", {
-    header: "Status",
-    cell: (info) => <StatusBadge status={info.getValue() ? "Active" : "Inactive"} />,
-    filterFn: (row, columnId, filterValue) => String(row.getValue(columnId)) === filterValue,
-  }),
-]);
+const quotationStatuses = ["draft", "sent", "accepted", "rejected", "expired"];
+const orderStatuses = ["pending", "confirmed", "completed", "cancelled"];
 
 export function SalesView() {
-  const queryClient = useQueryClient();
-  const [tab, setTab] = useState<SalesTab>("quotations");
+  const { can } = useAuth();
+  const [tab, setTab] = useState<"quotations" | "orders">(can("quotations:read") ? "quotations" : "orders");
   const [quotationFormOpen, setQuotationFormOpen] = useState(false);
   const [editingQuotation, setEditingQuotation] = useState<Quotation | null>(null);
-  const [customerFormOpen, setCustomerFormOpen] = useState(false);
-  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [selectedQuotationId, setSelectedQuotationId] = useState<string | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [confirmCustomerDeactivate, setConfirmCustomerDeactivate] = useState(false);
+  const invalidate = useInvalidate();
 
-  const customersQuery = useSalesCustomers();
-  const productsQuery = useSalesProducts();
+  const customersQuery = useCustomers();
+  const productsQuery = useProducts();
   const quotationsQuery = useQuotations();
   const ordersQuery = useSalesOrders();
-  const selectedQuotationQuery = useQuery({
-    queryKey: ["sales", "quotation", selectedQuotationId],
-    queryFn: () => apiFetch<Quotation>(`quotations/${selectedQuotationId}`, { cache: "no-store" }),
-    enabled: selectedQuotationId !== null,
-  });
-  const selectedOrderQuery = useQuery({
-    queryKey: ["sales", "order", selectedOrderId],
-    queryFn: () => apiFetch<SalesOrder>(`sales-orders/${selectedOrderId}`, { cache: "no-store" }),
-    enabled: selectedOrderId !== null,
-  });
-  const selectedCustomerQuery = useQuery({
-    queryKey: ["sales", "customer", selectedCustomerId],
-    queryFn: () => apiFetch<Customer>(`customers/${selectedCustomerId}`, { cache: "no-store" }),
-    enabled: selectedCustomerId !== null,
-  });
-  const customers = customersQuery.data ?? EMPTY_CUSTOMERS;
-  const quotations = quotationsQuery.data ?? EMPTY_QUOTATIONS;
-  const orders = ordersQuery.data ?? EMPTY_ORDERS;
+  const invoicesQuery = useInvoices();
 
-  const customerNames = useMemo(() => new Map(customers.map((customer) => [customer.id, customer.name])), [customers]);
-  const enrichedQuotations = useMemo(() => quotations.map((quotation) => ({
-    ...quotation,
-    customer_name: customerNames.get(quotation.customer_id) ?? quotation.customer_id,
-  })), [customerNames, quotations]);
-  const enrichedOrders = useMemo(() => orders.map((order) => ({
-    ...order,
-    customer_name: customerNames.get(order.customer_id) ?? order.customer_id,
-  })), [customerNames, orders]);
-  const selectedQuotation = selectedQuotationQuery.data
-    ?? quotations.find((quotation) => quotation.id === selectedQuotationId)
-    ?? null;
-  const selectedOrder = selectedOrderQuery.data
-    ?? orders.find((order) => order.id === selectedOrderId)
-    ?? null;
-  const selectedCustomer = selectedCustomerQuery.data
-    ?? customers.find((customer) => customer.id === selectedCustomerId)
-    ?? null;
-  const existingOrder = selectedQuotation && orders.find((order) => order.quotation_id === selectedQuotation.id);
+  const customers = customersQuery.data;
+  const customerNames = useMemo(() => new Map((customers ?? []).map((row) => [row.id, row.name])), [customers]);
+  const invoiceByOrder = useMemo(
+    () => new Map((invoicesQuery.data ?? []).filter((row) => row.status !== "cancelled").map((row) => [row.sales_order_id, row])),
+    [invoicesQuery.data],
+  );
+  const quotations = useMemo<QuotationRow[]>(
+    () => (quotationsQuery.data ?? []).map((row) => ({ ...row, customer_name: customerNames.get(row.customer_id) ?? "Unknown customer" })),
+    [quotationsQuery.data, customerNames],
+  );
+  const orders = useMemo<OrderRow[]>(
+    () =>
+      (ordersQuery.data ?? []).map((row) => ({
+        ...row,
+        customer_name: customerNames.get(row.customer_id) ?? "Unknown customer",
+        invoice_number: invoiceByOrder.get(row.id)?.invoice_number ?? null,
+      })),
+    [ordersQuery.data, customerNames, invoiceByOrder],
+  );
 
-  function closeQuotationForm() {
-    setQuotationFormOpen(false);
+  const selectedQuotation = quotations.find((row) => row.id === selectedQuotationId) ?? null;
+  const selectedOrder = orders.find((row) => row.id === selectedOrderId) ?? null;
+
+  const openQuotes = quotations.filter((row) => row.status === "draft" || row.status === "sent");
+  const toFulfil = orders.filter((row) => row.status === "confirmed" || row.status === "pending");
+  const completed = orders.filter((row) => row.status === "completed");
+
+  function newQuotation() {
     setEditingQuotation(null);
+    setQuotationFormOpen(true);
   }
-
-  function closeCustomerForm() {
-    setCustomerFormOpen(false);
-    setEditingCustomer(null);
-  }
-
-  async function updateQuotationStatus(quotation: Quotation, status: string) {
-    setActionError("");
-    setBusy(true);
-    try {
-      await apiFetch<Quotation>(`quotations/${quotation.id}/status`, { method: "PATCH", body: { status } });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["sales", "quotations"] }),
-        queryClient.invalidateQueries({ queryKey: ["sales", "quotation", quotation.id] }),
-      ]);
-      toast.success("Quotation status updated", { description: `${quotation.quote_number} · ${status}` });
-    } catch (cause) {
-      setActionError(cause instanceof ApiError ? cause.message : "The quotation status could not be updated.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function convertQuotation(quotation: Quotation) {
-    setActionError("");
-    setBusy(true);
-    try {
-      await apiFetch<SalesOrder>(`quotations/${quotation.id}/convert`, { method: "POST" });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["sales", "quotations"] }),
-        queryClient.invalidateQueries({ queryKey: ["sales", "orders"] }),
-        queryClient.invalidateQueries({ queryKey: ["sales", "quotation", quotation.id] }),
-      ]);
-      setSelectedQuotationId(null);
-      setTab("orders");
-      toast.success("Sales order created", { description: `Converted from ${quotation.quote_number}` });
-    } catch (cause) {
-      setActionError(cause instanceof ApiError ? cause.message : "The quotation could not be converted.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function updateOrderStatus(order: SalesOrder, status: string) {
-    setActionError("");
-    setBusy(true);
-    try {
-      await apiFetch<SalesOrder>(`sales-orders/${order.id}/status`, { method: "PATCH", body: { status } });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["sales", "orders"] }),
-        queryClient.invalidateQueries({ queryKey: ["sales", "order", order.id] }),
-      ]);
-      toast.success("Sales order status updated", { description: `${order.order_number} · ${status}` });
-    } catch (cause) {
-      setActionError(cause instanceof ApiError ? cause.message : "The sales order status could not be updated.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function deactivateCustomer() {
-    if (!selectedCustomer) return;
-    setActionError("");
-    setBusy(true);
-    try {
-      await apiFetch<Customer>(`customers/${selectedCustomer.id}/deactivate`, { method: "PATCH" });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["sales", "customers"] }),
-        queryClient.invalidateQueries({ queryKey: ["sales", "customer", selectedCustomer.id] }),
-      ]);
-      setConfirmCustomerDeactivate(false);
-      toast.success("Customer deactivated", { description: selectedCustomer.name });
-      setSelectedCustomerId(null);
-    } catch (cause) {
-      setActionError(cause instanceof ApiError ? cause.message : "The customer could not be deactivated.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const loading = customersQuery.isPending || productsQuery.isPending || quotationsQuery.isPending || ordersQuery.isPending;
-  const loadError = customersQuery.error || productsQuery.error || quotationsQuery.error || ordersQuery.error;
 
   return (
     <>
       <PageHeader
         title="Sales"
-        description="Create quotations, convert accepted work into orders, and manage customer records."
+        description="Quote customers, convert accepted quotations into orders, fulfil from stock and invoice completed work."
         breadcrumbs={[{ label: "Home", href: "/dashboard" }, { label: "Sales" }]}
-        actions={(
-          <>
-            <Button variant="outline" onClick={() => { setEditingCustomer(null); setCustomerFormOpen(true); }}>
-              <UserRound aria-hidden /> Add customer
-            </Button>
-            <Button onClick={() => { setEditingQuotation(null); setQuotationFormOpen(true); }}>
+        actions={
+          can("quotations:create") ? (
+            <Button onClick={newQuotation}>
               <Plus aria-hidden /> New quotation
             </Button>
-          </>
-        )}
+          ) : null
+        }
       />
+      <RequirePermission any={["quotations:read", "sales_orders:read"]}>
+        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+          <StatCard label="Open quotations" value={`${openQuotes.length} · ${formatCurrency(sumMoney(openQuotes.map((row) => row.total_amount)), "USD", true)}`} icon={FileText} />
+          <StatCard label="Orders to fulfil" value={String(toFulfil.length)} icon={PackageCheck} />
+          <StatCard label="Completed sales" value={formatCurrency(sumMoney(completed.map((row) => row.total_amount)))} icon={Receipt} />
+        </div>
 
-      {loadError ? (
-        <Alert tone="danger" title="Sales data could not be loaded" className="mb-5">
-          {loadError instanceof ApiError ? loadError.message : "Check your connection and try again."}
-        </Alert>
-      ) : null}
+        <Tabs value={tab} onValueChange={(value) => setTab(value as "quotations" | "orders")}>
+          <TabsList aria-label="Sales records">
+            {can("quotations:read") ? (
+              <TabsTrigger value="quotations"><FileText aria-hidden /> Quotations <span className="text-xs text-muted-foreground">{quotations.length}</span></TabsTrigger>
+            ) : null}
+            {can("sales_orders:read") ? (
+              <TabsTrigger value="orders"><ArrowRightLeft aria-hidden /> Sales orders <span className="text-xs text-muted-foreground">{orders.length}</span></TabsTrigger>
+            ) : null}
+          </TabsList>
 
-      <Tabs value={tab} onValueChange={(value) => setTab(value as SalesTab)}>
-        <TabsList aria-label="Sales records">
-          <TabsTrigger value="quotations"><FileText aria-hidden /> Quotations <span className="text-xs text-muted-foreground">{quotations.length}</span></TabsTrigger>
-          <TabsTrigger value="orders"><ArrowRightLeft aria-hidden /> Sales orders <span className="text-xs text-muted-foreground">{orders.length}</span></TabsTrigger>
-          <TabsTrigger value="customers"><UserRound aria-hidden /> Customers <span className="text-xs text-muted-foreground">{customers.length}</span></TabsTrigger>
-        </TabsList>
+          <TabsContent value="quotations">
+            <DataTable
+              label="Quotations"
+              columns={quotationColumns}
+              data={quotations}
+              isLoading={quotationsQuery.isPending}
+              error={quotationsQuery.error}
+              onRetry={() => void quotationsQuery.refetch()}
+              isRetrying={quotationsQuery.isRefetching}
+              searchPlaceholder="Search quotations or customers…"
+              filters={[{ columnId: "status", label: "Status", options: quotationStatuses.map((value) => ({ label: humanize(value), value })) }]}
+              initialSorting={[{ id: "created_at", desc: true }]}
+              onRowClick={(row) => setSelectedQuotationId(row.id)}
+              getRowLabel={(row) => row.quote_number}
+              toolbarActions={<ExportButton name="quotations" rows={quotations} kind="quotation" />}
+              emptyState={
+                <EmptyState
+                  icon={FileText}
+                  title="No quotations yet"
+                  description="Create a quotation for an active customer to start a sale."
+                  action={can("quotations:create") ? <Button onClick={newQuotation}><Plus aria-hidden /> New quotation</Button> : null}
+                />
+              }
+            />
+          </TabsContent>
 
-        <TabsContent value="quotations">
-          <DataTable
-            label="Quotations"
-            columns={quotationColumns}
-            data={enrichedQuotations}
-            isLoading={loading}
-            error={quotationsQuery.error}
-            onRetry={() => { void quotationsQuery.refetch(); }}
-            isRetrying={quotationsQuery.isRefetching}
-            searchPlaceholder="Search quotations…"
-            filters={[{ columnId: "status", label: "Status", options: ["draft", "sent", "accepted", "rejected", "expired"].map((value) => ({ label: value, value })) }]}
-            onRowClick={(quotation) => { setActionError(""); setSelectedQuotationId(quotation.id); }}
-            getRowLabel={(quotation) => quotation.quote_number}
-            emptyState={<EmptyState icon={FileText} title="No quotations yet" description="Create a quotation for an active customer to start a sales conversation." action={<Button onClick={() => { setEditingQuotation(null); setQuotationFormOpen(true); }}><Plus aria-hidden /> New quotation</Button>} />}
-          />
-        </TabsContent>
-
-        <TabsContent value="orders">
-          <DataTable
-            label="Sales orders"
-            columns={orderColumns}
-            data={enrichedOrders}
-            isLoading={loading}
-            error={ordersQuery.error}
-            onRetry={() => { void ordersQuery.refetch(); }}
-            isRetrying={ordersQuery.isRefetching}
-            searchPlaceholder="Search sales orders…"
-            filters={[{ columnId: "status", label: "Status", options: ["pending", "confirmed", "completed", "cancelled"].map((value) => ({ label: value, value })) }]}
-            onRowClick={(order) => { setActionError(""); setSelectedOrderId(order.id); }}
-            getRowLabel={(order) => order.order_number}
-            emptyState={<EmptyState icon={ArrowRightLeft} title="No sales orders yet" description="Accept a quotation, then convert it to create a sales order." action={<Button variant="outline" onClick={() => setTab("quotations")}>View quotations</Button>} />}
-          />
-        </TabsContent>
-
-        <TabsContent value="customers">
-          <DataTable
-            label="Customer records"
-            columns={customerColumns}
-            data={customers}
-            isLoading={loading}
-            error={customersQuery.error}
-            onRetry={() => { void customersQuery.refetch(); }}
-            isRetrying={customersQuery.isRefetching}
-            searchPlaceholder="Search customers…"
-            filters={[{ columnId: "is_active", label: "Status", options: [{ label: "Active", value: "true" }, { label: "Inactive", value: "false" }] }]}
-            onRowClick={(customer) => { setActionError(""); setSelectedCustomerId(customer.id); }}
-            getRowLabel={(customer) => customer.name}
-            emptyState={<EmptyState icon={UserRound} title="No customers yet" description="Add a customer before creating a quotation." action={<Button onClick={() => { setEditingCustomer(null); setCustomerFormOpen(true); }}><Plus aria-hidden /> Add customer</Button>} />}
-          />
-        </TabsContent>
-      </Tabs>
+          <TabsContent value="orders">
+            <DataTable
+              label="Sales orders"
+              columns={orderColumns}
+              data={orders}
+              isLoading={ordersQuery.isPending}
+              error={ordersQuery.error}
+              onRetry={() => void ordersQuery.refetch()}
+              isRetrying={ordersQuery.isRefetching}
+              searchPlaceholder="Search orders, customers or invoices…"
+              filters={[{ columnId: "status", label: "Status", options: orderStatuses.map((value) => ({ label: humanize(value), value })) }]}
+              initialSorting={[{ id: "created_at", desc: true }]}
+              onRowClick={(row) => setSelectedOrderId(row.id)}
+              getRowLabel={(row) => row.order_number}
+              toolbarActions={<ExportButton name="sales-orders" rows={orders} kind="order" />}
+              emptyState={
+                <EmptyState
+                  icon={ArrowRightLeft}
+                  title="No sales orders yet"
+                  description="Sales orders are created by converting an accepted quotation."
+                />
+              }
+            />
+          </TabsContent>
+        </Tabs>
+      </RequirePermission>
 
       <QuotationFormDialog
-        key={quotationFormOpen ? `quotation-open-${editingQuotation?.id ?? "new"}` : "quotation-closed"}
+        key={quotationFormOpen ? `quotation-${editingQuotation?.id ?? "new"}` : "quotation-closed"}
         open={quotationFormOpen}
         quotation={editingQuotation}
-        customers={customers}
+        customers={customers ?? []}
         products={productsQuery.data ?? []}
-        onOpenChange={(open) => (open ? setQuotationFormOpen(true) : closeQuotationForm())}
+        onOpenChange={(open) => {
+          setQuotationFormOpen(open);
+          if (!open) setEditingQuotation(null);
+        }}
         onSaved={(quotation) => {
-          void quotationsQuery.refetch();
-          void queryClient.invalidateQueries({ queryKey: ["sales", "quotation", quotation.id] });
+          void invalidate(keys.quotations);
           toast.success(editingQuotation ? "Quotation updated" : "Quotation created", { description: quotation.quote_number });
-          closeQuotationForm();
-        }}
-      />
-      <CustomerFormDialog
-        key={customerFormOpen ? `customer-open-${editingCustomer?.id ?? "new"}` : "customer-closed"}
-        open={customerFormOpen}
-        customer={editingCustomer}
-        onOpenChange={(open) => (open ? setCustomerFormOpen(true) : closeCustomerForm())}
-        onSaved={(customer) => {
-          void customersQuery.refetch();
-          void queryClient.invalidateQueries({ queryKey: ["sales", "customer", customer.id] });
-          toast.success(editingCustomer ? "Customer updated" : "Customer added", { description: customer.name });
-          if (selectedCustomerId === customer.id) setSelectedCustomerId(customer.id);
-          closeCustomerForm();
+          setQuotationFormOpen(false);
+          setEditingQuotation(null);
         }}
       />
 
-      <DetailPanel
-        open={selectedQuotation !== null}
-        onOpenChange={(open) => (open ? undefined : setSelectedQuotationId(null))}
-        title={selectedQuotation?.quote_number ?? "Quotation"}
-        description={selectedQuotation ? customerNames.get(selectedQuotation.customer_id) ?? "Customer record" : undefined}
-        meta={selectedQuotation ? <StatusBadge status={selectedQuotation.status} /> : null}
-        footer={selectedQuotation ? (
-          <QuotationActions
-            quotation={selectedQuotation}
-            alreadyConverted={Boolean(existingOrder)}
-            busy={busy}
-            onEdit={() => { setEditingQuotation(selectedQuotation); setQuotationFormOpen(true); }}
-            onStatus={(status) => void updateQuotationStatus(selectedQuotation, status)}
-            onConvert={() => void convertQuotation(selectedQuotation)}
-          />
-        ) : null}
-      >
-        {selectedQuotation ? (
-          <>
-            {selectedQuotationQuery.isPending ? <p className="mb-3 text-sm text-muted-foreground">Loading quotation…</p> : null}
-            {selectedQuotationQuery.error ? <Alert tone="danger" className="mb-4">{selectedQuotationQuery.error instanceof ApiError ? selectedQuotationQuery.error.message : "Quotation details could not be loaded."}</Alert> : null}
-            {actionError ? <Alert tone="danger" className="mb-4">{actionError}</Alert> : null}
-            <DetailList items={[
-              { label: "Customer", value: customerNames.get(selectedQuotation.customer_id) ?? selectedQuotation.customer_id },
-              { label: "Valid until", value: selectedQuotation.valid_until ? formatDate(selectedQuotation.valid_until) : "No expiry date" },
-              { label: "Created", value: formatDate(selectedQuotation.created_at) },
-              { label: "Total", value: formatCurrency(Number(selectedQuotation.total_amount)) },
-              ...(existingOrder ? [{ label: "Sales order", value: existingOrder.order_number }] : []),
-              { label: "Notes", value: selectedQuotation.notes || "—" },
-            ]} />
-            <LineList lines={selectedQuotation.lines} products={productsQuery.data ?? []} />
-          </>
-        ) : null}
-      </DetailPanel>
-
-      <DetailPanel
-        open={selectedOrder !== null}
-        onOpenChange={(open) => (open ? undefined : setSelectedOrderId(null))}
-        title={selectedOrder?.order_number ?? "Sales order"}
-        description={selectedOrder ? customerNames.get(selectedOrder.customer_id) ?? "Customer record" : undefined}
-        meta={selectedOrder ? <StatusBadge status={selectedOrder.status} /> : null}
-        footer={selectedOrder ? <OrderActions order={selectedOrder} busy={busy} onStatus={(status) => void updateOrderStatus(selectedOrder, status)} /> : null}
-      >
-        {selectedOrder ? (
-          <>
-            {selectedOrderQuery.isPending ? <p className="mb-3 text-sm text-muted-foreground">Loading sales order…</p> : null}
-            {selectedOrderQuery.error ? <Alert tone="danger" className="mb-4">{selectedOrderQuery.error instanceof ApiError ? selectedOrderQuery.error.message : "Sales order details could not be loaded."}</Alert> : null}
-            {actionError ? <Alert tone="danger" className="mb-4">{actionError}</Alert> : null}
-            <DetailList items={[
-              { label: "Customer", value: customerNames.get(selectedOrder.customer_id) ?? selectedOrder.customer_id },
-              { label: "Quotation", value: quotations.find((quote) => quote.id === selectedOrder.quotation_id)?.quote_number ?? selectedOrder.quotation_id },
-              { label: "Created", value: formatDate(selectedOrder.created_at) },
-              { label: "Total", value: formatCurrency(Number(selectedOrder.total_amount)) },
-            ]} />
-            <LineList lines={selectedOrder.lines} products={productsQuery.data ?? []} />
-          </>
-        ) : null}
-      </DetailPanel>
-
-      <DetailPanel
-        open={selectedCustomer !== null}
-        onOpenChange={(open) => (open ? undefined : setSelectedCustomerId(null))}
-        title={selectedCustomer?.name ?? "Customer"}
-        description={selectedCustomer?.contact_person ?? "Customer record"}
-        meta={selectedCustomer ? <StatusBadge status={selectedCustomer.is_active ? "Active" : "Inactive"} /> : null}
-        footer={selectedCustomer ? (
-          <>
-            {selectedCustomer.is_active ? (
-              <Button variant="outline" className="text-danger hover:bg-danger-soft" disabled={busy} onClick={() => setConfirmCustomerDeactivate(true)}>Deactivate</Button>
-            ) : null}
-            <Button variant="outline" onClick={() => { setEditingCustomer(selectedCustomer); setCustomerFormOpen(true); }}>Edit</Button>
-            <Button onClick={() => setSelectedCustomerId(null)}>Done</Button>
-          </>
-        ) : null}
-      >
-        {selectedCustomer ? (
-          <>
-            {selectedCustomerQuery.isPending ? <p className="mb-3 text-sm text-muted-foreground">Loading customer…</p> : null}
-            {selectedCustomerQuery.error ? <Alert tone="danger" className="mb-4">{selectedCustomerQuery.error instanceof ApiError ? selectedCustomerQuery.error.message : "Customer details could not be loaded."}</Alert> : null}
-            {actionError ? <Alert tone="danger" className="mb-4">{actionError}</Alert> : null}
-            <DetailList items={[
-              { label: "Contact", value: selectedCustomer.contact_person || "—" },
-              { label: "Email", value: selectedCustomer.email || "—" },
-              { label: "Phone", value: selectedCustomer.phone || "—" },
-              { label: "Billing", value: selectedCustomer.billing_address || "—" },
-              { label: "Shipping", value: selectedCustomer.shipping_address || "—" },
-              { label: "Tax ID", value: selectedCustomer.tax_id || "—" },
-              { label: "Registration no.", value: selectedCustomer.registration_number || "—" },
-              { label: "Notes", value: selectedCustomer.notes || "—" },
-            ]} />
-          </>
-        ) : null}
-      </DetailPanel>
-
-      <ConfirmDialog
-        open={confirmCustomerDeactivate}
-        onOpenChange={setConfirmCustomerDeactivate}
-        title="Deactivate this customer?"
-        description={`${selectedCustomer?.name ?? "This customer"} will no longer be available for new quotations. Existing sales records will remain.`}
-        confirmLabel="Deactivate customer"
-        destructive
-        onConfirm={deactivateCustomer}
+      <QuotationDetail
+        quotation={selectedQuotation}
+        products={productsQuery.data ?? []}
+        convertedOrder={selectedQuotation ? orders.find((row) => row.quotation_id === selectedQuotation.id) ?? null : null}
+        onClose={() => setSelectedQuotationId(null)}
+        onEdit={(quotation) => {
+          setEditingQuotation(quotation);
+          setQuotationFormOpen(true);
+        }}
+        onConverted={(order) => {
+          setSelectedQuotationId(null);
+          setTab("orders");
+          setSelectedOrderId(order.id);
+        }}
+      />
+      <OrderDetail
+        order={selectedOrder}
+        products={productsQuery.data ?? []}
+        quotationNumber={selectedOrder ? quotations.find((row) => row.id === selectedOrder.quotation_id)?.quote_number ?? null : null}
+        invoice={selectedOrder ? invoiceByOrder.get(selectedOrder.id) ?? null : null}
+        onClose={() => setSelectedOrderId(null)}
       />
     </>
   );
 }
 
-function QuotationActions({
-  quotation,
-  alreadyConverted,
-  busy,
-  onEdit,
-  onStatus,
-  onConvert,
-}: {
-  quotation: Quotation;
-  alreadyConverted: boolean;
-  busy: boolean;
-  onEdit: () => void;
-  onStatus: (status: string) => void;
-  onConvert: () => void;
-}) {
+function ExportButton({ name, rows, kind }: { name: string; rows: (QuotationRow | OrderRow)[]; kind: "quotation" | "order" }) {
   return (
-    <>
-      {quotation.status === "draft" ? <>
-        <Button variant="outline" onClick={onEdit}>Edit draft</Button>
-        <Button disabled={busy} onClick={() => onStatus("sent")}>Mark sent</Button>
-      </> : null}
-      {quotation.status === "sent" ? <>
-        <Button variant="outline" disabled={busy} onClick={() => onStatus("rejected")}><X aria-hidden /> Reject</Button>
-        <Button variant="outline" disabled={busy} onClick={() => onStatus("expired")}>Expire</Button>
-        <Button disabled={busy} onClick={() => onStatus("accepted")}><Check aria-hidden /> Accept</Button>
-      </> : null}
-      {quotation.status === "accepted" && !alreadyConverted ? <Button loading={busy} onClick={onConvert}>Convert to order</Button> : null}
-    </>
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={rows.length === 0}
+      onClick={() =>
+        downloadCsv(name, [
+          { header: kind === "quotation" ? "Quotation" : "Sales order", value: (row: QuotationRow | OrderRow) => ("quote_number" in row ? row.quote_number : row.order_number) },
+          { header: "Customer", value: (row) => row.customer_name },
+          { header: "Status", value: (row) => humanize(row.status) },
+          { header: "Created", value: (row) => row.created_at.slice(0, 10) },
+          { header: "Total", value: (row) => row.total_amount },
+        ], rows)
+      }
+    >
+      <Download aria-hidden /> Export
+    </Button>
   );
 }
 
-function OrderActions({ order, busy, onStatus }: { order: SalesOrder; busy: boolean; onStatus: (status: string) => void }) {
-  return (
-    <>
-      {order.status === "pending" ? <Button disabled={busy} onClick={() => onStatus("confirmed")}>Confirm order</Button> : null}
-      {order.status === "confirmed" ? <Button loading={busy} onClick={() => onStatus("completed")}>Fulfil order</Button> : null}
-      {order.status === "pending" || order.status === "confirmed" ? (
-        <Button variant="outline" disabled={busy} className="text-danger hover:bg-danger-soft" onClick={() => onStatus("cancelled")}>Cancel</Button>
-      ) : null}
-      {order.status === "completed" ? <span className="text-xs text-muted-foreground">Inventory was deducted at fulfilment.</span> : null}
-    </>
-  );
-}
-
-function LineList({ lines, products }: { lines: Quotation["lines"]; products: { id: string; name: string; sku: string }[] }) {
+function lineColumns(products: Product[]) {
   const names = new Map(products.map((product) => [product.id, `${product.sku} · ${product.name}`]));
+  return [
+    { header: "Product", cell: (line: SalesLine) => names.get(line.product_id) ?? "Product" },
+    { header: "Qty", cell: (line: SalesLine) => formatQuantity(line.quantity), align: "right" as const },
+    { header: "Unit price", cell: (line: SalesLine) => formatMoney(line.unit_price), align: "right" as const },
+    { header: "Total", cell: (line: SalesLine) => <span className="font-medium">{formatMoney(line.line_total)}</span>, align: "right" as const },
+  ];
+}
+
+function QuotationDetail({
+  quotation,
+  products,
+  convertedOrder,
+  onClose,
+  onEdit,
+  onConverted,
+}: {
+  quotation: QuotationRow | null;
+  products: Product[];
+  convertedOrder: SalesOrder | null;
+  onClose: () => void;
+  onEdit: (quotation: Quotation) => void;
+  onConverted: (order: SalesOrder) => void;
+}) {
+  const { can } = useAuth();
+  const invalidate = useInvalidate();
+  const { busy, run } = useAction();
+
+  async function setStatus(status: string) {
+    if (!quotation) return;
+    const ok = await run(
+      () => apiFetch(`quotations/${quotation.id}/status`, { method: "PATCH", body: { status } }),
+      { success: `Quotation ${humanize(status).toLowerCase()}`, description: quotation.quote_number, error: "The quotation status could not be changed" },
+    );
+    if (ok) await invalidate(keys.quotations);
+  }
+
+  async function convert() {
+    if (!quotation) return;
+    const result: { order?: SalesOrder } = {};
+    const ok = await run(
+      async () => {
+        result.order = await apiFetch<SalesOrder>(`quotations/${quotation.id}/convert`, { method: "POST" });
+      },
+      { success: "Sales order created", description: `Converted from ${quotation.quote_number}`, error: "The quotation could not be converted" },
+    );
+    if (ok && result.order) {
+      await invalidate(keys.quotations, keys.salesOrders);
+      onConverted(result.order);
+    }
+  }
+
+  const canChange = can("quotations:change_status");
+
   return (
-    <section className="mt-6" aria-label="Document line items">
-      <h3 className="mb-2 text-sm font-semibold">Line items</h3>
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full min-w-[30rem] text-left text-sm">
-          <thead className="bg-muted text-xs uppercase text-muted-foreground">
-            <tr><th className="px-3 py-2">Product</th><th className="px-3 py-2 text-right">Qty</th><th className="px-3 py-2 text-right">Unit price</th><th className="px-3 py-2 text-right">Total</th></tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {lines.map((line) => (
-              <tr key={`${line.line_number}-${line.product_id}`}>
-                <td className="px-3 py-2">{names.get(line.product_id) ?? line.product_id}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{line.quantity}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(Number(line.unit_price))}</td>
-                <td className="px-3 py-2 text-right font-medium tabular-nums">{formatCurrency(Number(line.line_total))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <DetailPanel
+      open={quotation !== null}
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      title={quotation?.quote_number ?? "Quotation"}
+      description={quotation?.customer_name}
+      meta={quotation ? <StatusBadge status={humanize(quotation.status)} /> : null}
+      footer={
+        quotation ? (
+          <>
+            {quotation.status === "draft" && can("quotations:update") ? (
+              <Button variant="outline" onClick={() => onEdit(quotation)}>Edit draft</Button>
+            ) : null}
+            {quotation.status === "draft" && canChange ? (
+              <Button disabled={busy} onClick={() => void setStatus("sent")}>Mark sent</Button>
+            ) : null}
+            {quotation.status === "sent" && canChange ? (
+              <>
+                <Button variant="outline" disabled={busy} onClick={() => void setStatus("rejected")}><X aria-hidden /> Rejected</Button>
+                <Button variant="outline" disabled={busy} onClick={() => void setStatus("expired")}>Expired</Button>
+                <Button disabled={busy} onClick={() => void setStatus("accepted")}><Check aria-hidden /> Accepted</Button>
+              </>
+            ) : null}
+            {quotation.status === "accepted" && !convertedOrder && can("quotations:convert") && can("sales_orders:create") ? (
+              <Button loading={busy} onClick={() => void convert()}>Convert to sales order</Button>
+            ) : null}
+          </>
+        ) : null
+      }
+    >
+      {quotation ? (
+        <>
+          <DetailList items={[
+            { label: "Customer", value: quotation.customer_name },
+            { label: "Valid until", value: quotation.valid_until ? formatDate(quotation.valid_until) : "No expiry date" },
+            { label: "Created", value: formatDate(quotation.created_at) },
+            { label: "Total", value: formatMoney(quotation.total_amount) },
+            ...(convertedOrder ? [{ label: "Sales order", value: convertedOrder.order_number }] : []),
+            { label: "Notes", value: <span className="whitespace-pre-line">{quotation.notes || "—"}</span> },
+          ]} />
+          <DocumentLines rows={quotation.lines} columns={lineColumns(products)} rowKey={(line) => String(line.line_number)} />
+        </>
+      ) : null}
+    </DetailPanel>
+  );
+}
+
+function OrderDetail({
+  order,
+  products,
+  quotationNumber,
+  invoice,
+  onClose,
+}: {
+  order: OrderRow | null;
+  products: Product[];
+  quotationNumber: string | null;
+  invoice: Invoice | null;
+  onClose: () => void;
+}) {
+  const { can } = useAuth();
+  const invalidate = useInvalidate();
+  const { busy, run } = useAction();
+  const [confirm, setConfirm] = useState<"fulfil" | "cancel" | null>(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+
+  async function act(action: "confirm" | "fulfil" | "cancel") {
+    if (!order) return;
+    const request =
+      action === "confirm"
+        ? () => apiFetch(`sales-orders/${order.id}/status`, { method: "PATCH", body: { status: "confirmed" } })
+        : () => apiFetch(`sales-orders/${order.id}/${action}`, { method: "POST" });
+    const labels = { confirm: "Order confirmed", fulfil: "Order fulfilled", cancel: "Order cancelled" };
+    const ok = await run(request, { success: labels[action], description: order.order_number, error: `The order could not be ${action === "confirm" ? "confirmed" : action === "fulfil" ? "fulfilled" : "cancelled"}` });
+    if (ok) await invalidate(keys.salesOrders, keys.balances, keys.transactions, keys.dashboard, keys.reports);
+    if (!ok && action !== "confirm") throw new Error("action failed");
+  }
+
+  return (
+    <>
+      <DetailPanel
+        open={order !== null}
+        onOpenChange={(open) => (open ? undefined : onClose())}
+        title={order?.order_number ?? "Sales order"}
+        description={order?.customer_name}
+        meta={order ? <StatusBadge status={humanize(order.status)} /> : null}
+        footer={
+          order ? (
+            <>
+              {(order.status === "pending" || order.status === "confirmed") && can("sales_orders:cancel") ? (
+                <Button variant="outline" className="text-danger hover:bg-danger-soft" disabled={busy} onClick={() => setConfirm("cancel")}>Cancel order</Button>
+              ) : null}
+              {order.status === "pending" && can("sales_orders:change_status") ? (
+                <Button disabled={busy} onClick={() => void act("confirm")}>Confirm order</Button>
+              ) : null}
+              {order.status === "confirmed" && can("sales_orders:fulfil") ? (
+                <Button disabled={busy} onClick={() => setConfirm("fulfil")}><PackageCheck aria-hidden /> Fulfil from stock</Button>
+              ) : null}
+              {order.status === "completed" && !invoice && can("invoices:create") ? (
+                <Button onClick={() => setInvoiceOpen(true)}><Receipt aria-hidden /> Create invoice</Button>
+              ) : null}
+              {invoice && can("invoices:read") ? (
+                <Button variant="outline" asChild><Link href="/accounting">View invoice {invoice.invoice_number}</Link></Button>
+              ) : null}
+            </>
+          ) : null
+        }
+      >
+        {order ? (
+          <>
+            {order.status === "completed" ? (
+              <Alert tone="success" className="mb-4">Fulfilled: stock for tracked products was deducted.</Alert>
+            ) : null}
+            <DetailList items={[
+              { label: "Customer", value: order.customer_name },
+              { label: "Quotation", value: quotationNumber ?? "—" },
+              { label: "Created", value: formatDate(order.created_at) },
+              { label: "Total", value: formatMoney(order.total_amount) },
+              ...(invoice ? [{ label: "Invoice", value: `${invoice.invoice_number} · ${humanize(invoice.status)}` }] : []),
+            ]} />
+            <DocumentLines rows={order.lines} columns={lineColumns(products)} rowKey={(line) => String(line.line_number)} />
+          </>
+        ) : null}
+      </DetailPanel>
+      <ConfirmDialog
+        open={confirm === "fulfil"}
+        onOpenChange={(open) => setConfirm(open ? "fulfil" : null)}
+        title={`Fulfil ${order?.order_number ?? "this order"}?`}
+        description="Stock for every tracked product on the order is deducted now. If any product is short, nothing is deducted and the order stays confirmed."
+        confirmLabel="Fulfil order"
+        onConfirm={() => act("fulfil")}
+      />
+      <ConfirmDialog
+        open={confirm === "cancel"}
+        onOpenChange={(open) => setConfirm(open ? "cancel" : null)}
+        title={`Cancel ${order?.order_number ?? "this order"}?`}
+        description="The order can no longer be fulfilled or invoiced. This cannot be undone."
+        confirmLabel="Cancel order"
+        destructive
+        onConfirm={() => act("cancel")}
+      />
+      {order ? (
+        <InvoiceFromOrderDialog key={invoiceOpen ? order.id : "closed"} open={invoiceOpen} order={order} onOpenChange={setInvoiceOpen} />
+      ) : null}
+    </>
+  );
+}
+
+function InvoiceFromOrderDialog({ open, order, onOpenChange }: { open: boolean; order: OrderRow; onOpenChange: (open: boolean) => void }) {
+  const invalidate = useInvalidate();
+  const [invoiceDate, setInvoiceDate] = useState(todayIso());
+  const [dueDate, setDueDate] = useState(addDaysIso(todayIso(), 30));
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function submit() {
+    setError("");
+    if (!invoiceDate || !dueDate) return setError("Enter an invoice date and a due date.");
+    if (dueDate < invoiceDate) return setError("The due date cannot be before the invoice date.");
+    setSaving(true);
+    try {
+      const invoice = await apiFetch<Invoice>(`invoices/from-sales-order/${order.id}`, {
+        method: "POST",
+        body: { invoice_date: invoiceDate, due_date: dueDate },
+      });
+      await invalidate(keys.invoices);
+      toast.success("Draft invoice created", { description: `${invoice.invoice_number} — issue it from Accounting.` });
+      onOpenChange(false);
+    } catch (cause) {
+      setError(errorMessage(cause, "The invoice could not be created."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Invoice ${order.order_number}`}
+      description={`Creates a draft invoice for ${order.customer_name} totalling ${formatMoney(order.total_amount)}.`}
+      submitLabel="Create draft invoice"
+      submitting={saving}
+      error={error}
+      onSubmit={submit}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Invoice date" required>
+          <Input type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
+        </Field>
+        <Field label="Due date" required>
+          <Input type="date" min={invoiceDate} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+        </Field>
       </div>
-    </section>
+    </FormDialog>
   );
 }

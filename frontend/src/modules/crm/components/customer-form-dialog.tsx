@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError, apiFetch } from "@/lib/api/client";
 
 import { customerSchema, emptyCustomerForm, type CustomerFormValues } from "../schema";
-import type { Customer, CustomerInput } from "../types";
+import type { Customer } from "@/lib/api/types";
 
 interface CustomerFormDialogProps {
   open: boolean;
@@ -49,7 +49,7 @@ export function CustomerFormDialog({ open, customer, onOpenChange, onSaved }: Cu
     }
     setFieldError("");
     const clean = parsed.data;
-    const body: CustomerInput = {
+    const body: Omit<Customer, "id" | "is_active" | "created_at" | "updated_at"> = {
       name: clean.name,
       contact_person: clean.contact_person || null,
       email: clean.email || null,

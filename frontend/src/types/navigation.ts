@@ -4,8 +4,10 @@ export interface NavLink {
   title: string;
   href: string;
   icon?: LucideIcon;
-  /** Short line shown in the page header of placeholder screens. */
+  /** Short line shown in global search. */
   description?: string;
+  /** Shown only to accounts holding any of these permission codes; omit for everyone. */
+  permissions?: string[];
 }
 
 export interface NavSection {

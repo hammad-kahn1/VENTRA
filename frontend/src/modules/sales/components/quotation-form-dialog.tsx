@@ -13,7 +13,14 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import { formatCurrency } from "@/lib/utils";
 
 import { emptyQuotationForm, quotationSchema, type QuotationFormValues } from "../schema";
-import type { Customer, Product, Quotation, QuotationInput } from "../types";
+import type { Customer, Product, Quotation } from "@/lib/api/types";
+
+interface QuotationInput {
+  customer_id: string;
+  valid_until: string | null;
+  notes: string | null;
+  lines: { product_id: string; quantity: number; unit_price: number }[];
+}
 
 interface QuotationFormDialogProps {
   open: boolean;

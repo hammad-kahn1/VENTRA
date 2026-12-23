@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
-import { reportsModule } from "@/modules/reports";
+import { ReportsView } from "@/modules/reports/components/reports-view";
 
 export const metadata: Metadata = { title: "Reports" };
+// AuthGate intentionally withholds this protected page until the browser session is checked.
+export const instant = false;
 
 export default function ReportsPage() {
-  return <ModulePlaceholder info={reportsModule} parent={{ label: "Reports & Analytics" }} />;
+  return <ReportsView />;
 }

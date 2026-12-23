@@ -36,7 +36,8 @@ export const navSections: NavSection[] = [
       {
         title: "CRM",
         href: "/crm",
-        description: "Customers, contacts and the relationships behind every deal.",
+        description: "Customers, contacts and each customer’s sales history.",
+        permissions: ["customers:read"],
       },
     ],
   },
@@ -48,7 +49,8 @@ export const navSections: NavSection[] = [
       {
         title: "Sales",
         href: "/sales",
-        description: "Quotations, sales orders and fulfilment.",
+        description: "Quotations, sales orders, fulfilment and invoicing.",
+        permissions: ["quotations:read", "sales_orders:read"],
       },
     ],
   },
@@ -61,6 +63,7 @@ export const navSections: NavSection[] = [
         title: "Purchasing",
         href: "/purchases",
         description: "Suppliers, purchase orders and goods receipts.",
+        permissions: ["suppliers:read", "purchase_orders:read", "goods_receipts:read"],
       },
     ],
   },
@@ -72,7 +75,8 @@ export const navSections: NavSection[] = [
       {
         title: "Inventory",
         href: "/inventory",
-        description: "Products, stock levels and movements.",
+        description: "Products, categories, units, stock levels and movements.",
+        permissions: ["inventory:read", "products:create", "products:update"],
       },
     ],
   },
@@ -85,13 +89,15 @@ export const navSections: NavSection[] = [
         title: "Accounting",
         href: "/accounting",
         icon: Calculator,
-        description: "Invoices, supplier bills and the general ledger.",
+        description: "Customer invoices, supplier bills and payments.",
+        permissions: ["invoices:read", "supplier_bills:read", "payments:read", "supplier_payments:read"],
       },
       {
         title: "Finance",
         href: "/finance",
         icon: Landmark,
-        description: "Payments, cash position and receivables.",
+        description: "Receivables, payables, aging and payment history.",
+        permissions: ["payments:read", "supplier_payments:read", "reports:receivables:read", "reports:payables:read"],
       },
     ],
   },
@@ -103,7 +109,7 @@ export const navSections: NavSection[] = [
       {
         title: "HR",
         href: "/hr",
-        description: "Employees, departments and time off.",
+        description: "Employees, departments and leave requests.",
       },
     ],
   },
@@ -115,7 +121,7 @@ export const navSections: NavSection[] = [
       {
         title: "Projects",
         href: "/projects",
-        description: "Projects, milestones and delivery tracking.",
+        description: "Projects, tasks and assignments.",
       },
     ],
   },
@@ -128,13 +134,15 @@ export const navSections: NavSection[] = [
         title: "Reports",
         href: "/reports",
         icon: Briefcase,
-        description: "Financial statements and operational reports.",
+        description: "Sales, purchasing, inventory, receivables and payables reports.",
+        permissions: ["reports:sales:read", "reports:purchases:read", "reports:inventory:read", "reports:receivables:read", "reports:payables:read"],
       },
       {
         title: "Analytics",
         href: "/analytics",
         icon: BarChart3,
-        description: "Trends and performance across modules.",
+        description: "Sales, purchasing and inventory trends.",
+        permissions: ["reports:sales:read", "reports:purchases:read", "reports:inventory:read"],
       },
     ],
   },
@@ -153,6 +161,16 @@ export const navSections: NavSection[] = [
 ];
 
 export const allNavLinks: NavLink[] = navSections.flatMap((section) => section.items);
+
+/** Navigation limited to the links an account may open. */
+export function visibleNavSections(can: (...codes: string[]) => boolean): NavSection[] {
+  return navSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !item.permissions || can(...item.permissions)),
+    }))
+    .filter((section) => section.items.length > 0);
+}
 
 /** Finds the navigation entry whose href matches the start of the given path. */
 export function findNavLink(pathname: string): NavLink | undefined {

@@ -1,18 +1,11 @@
 import type { Metadata } from "next";
 
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { CustomersView } from "@/modules/crm/components/customers-view";
 
 export const metadata: Metadata = { title: "CRM" };
+// AuthGate intentionally withholds this protected page until the browser session is checked.
+export const instant = false;
 
 export default function CrmPage() {
-  return (
-    <ModulePlaceholder
-      info={{
-        title: "CRM",
-        description: "Customer relationships and account history in one place.",
-        capabilities: ["Manage customer accounts", "Review contacts and account activity"],
-        milestone: "Upcoming milestone",
-      }}
-    />
-  );
+  return <CustomersView />;
 }
