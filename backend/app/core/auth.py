@@ -9,7 +9,7 @@ import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, lazyload
 
 from app.core.tokens import TokenConfigurationError, decode_access_token
 from app.database.session import get_db_session
@@ -59,7 +59,9 @@ def get_current_principal(
 
     if session.get(RevokedToken, token_id) is not None:
         raise _unauthorized()
-    user = session.get(User, user_id)
+    # Permissions are checked with their own query, so skip eagerly loading every
+    # role and permission row on each request; ``user.roles`` still loads on use.
+    user = session.get(User, user_id, options=[lazyload(User.roles)])
     if user is None or not user.is_active or claims.get("ver") != user.token_version:
         raise _unauthorized()
     return AuthenticatedPrincipal(user, token_id, expires_at)

@@ -455,6 +455,13 @@ exported. Review `alembic upgrade head --sql` first.
 exceptions are logged with a traceback and answered with a generic 500. The
 engine hides bound SQL parameters from error messages.
 
+### Region (Vercel)
+
+`vercel.json` pins the API function to Singapore (`sin1`), next to the Neon
+database (`ap-southeast-1`). Every request runs several queries in sequence, so
+hosting the API in another region adds seconds per request. If the database
+moves, change `regions` with it.
+
 ### Backup and recovery (Neon)
 
 - Before every migration, create a Neon branch (or confirm the point-in-time

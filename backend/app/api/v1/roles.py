@@ -58,7 +58,16 @@ def list_roles(
     session: Session = Depends(get_db_session, scope="function"),
 ) -> list[RoleRead]:
     roles = session.scalars(select(Role).order_by(Role.name)).all()
-    return [_role_read(session, role) for role in roles]
+    # Role.permissions is loaded for all roles in one batched query.
+    return [
+        RoleRead(
+            id=role.id,
+            name=role.name,
+            description=role.description,
+            permission_codes=sorted(permission.code for permission in role.permissions),
+        )
+        for role in roles
+    ]
 
 
 @router.get("/permissions", response_model=list[PermissionRead])
