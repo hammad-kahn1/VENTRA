@@ -77,7 +77,19 @@ def list_departments(
     if is_active is not None:
         statement = statement.where(Department.is_active.is_(is_active))
     departments = session.scalars(statement.order_by(Department.name)).all()
-    return [_department_read(session, department) for department in departments]
+    # One grouped query instead of one count per department.
+    rows = session.execute(
+        select(Employee.department_id, func.count(Employee.id))
+        .where(Employee.department_id.is_not(None), Employee.status != "terminated")
+        .group_by(Employee.department_id)
+    ).all()
+    counts = {department_id: count for department_id, count in rows}
+    return [
+        DepartmentRead.model_validate(department).model_copy(
+            update={"employee_count": counts.get(department.id, 0)}
+        )
+        for department in departments
+    ]
 
 
 @router.post("/departments", response_model=DepartmentRead, status_code=status.HTTP_201_CREATED)
